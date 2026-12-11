@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+<action>
+	<icon>markaz</icon>
+	<name>Open Markaz Here</name>
+	<submenu></submenu>
+	<unique-id>hikmah-open-markaz-here</unique-id>
+	<command>/usr/bin/markaz --working-directory %f</command>
+	<description>Open Markaz Terminal in this folder</description>
+	<range>*</range>
+	<patterns>*</patterns>
+	<startup-notify/>
+	<directories/>
+</action>
+</actions>

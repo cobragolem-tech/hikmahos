@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Encoding=UTF-8
+Icon=hikmah-files
+Name=Hikmah Files
+StartupNotify=true
+Terminal=false
+Type=X-XFCE-Helper
+X-XFCE-Binaries=hikmah-files;thunar;
+X-XFCE-Category=FileManager
+X-XFCE-Commands=%B;
+X-XFCE-CommandsWithParameter=%B "%s";

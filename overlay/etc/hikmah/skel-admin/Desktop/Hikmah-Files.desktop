@@ -1,0 +1,8 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Hikmah Files
+Comment=Hikmah OS Native File Manager (Patched Thunar)
+Exec=/usr/bin/hikmah-files
+Icon=hikmah-files
+Terminal=false
