@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Markaz
+GenericName=Terminal
+Comment=Hikmah OS Native Command Terminal
+Exec=/usr/bin/markaz
+Icon=markaz
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=false
