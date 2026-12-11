@@ -33,7 +33,7 @@ WM_PID=$!
 sleep 0.5
 
 # Start xfdesktop (Desktop Icons from ~/Desktop, Drag-Drop, Wallpaper, Right-Click)
-/usr/bin/hikmah-files --daemon >/tmp/hikmah-files-daemon.log 2>&1 &
+/usr/bin/thunar --daemon >/tmp/hikmah-files-daemon.log 2>&1 &
 sleep 0.25
 xfdesktop --disable-wm-check &
 DESKTOP_PID=$!
