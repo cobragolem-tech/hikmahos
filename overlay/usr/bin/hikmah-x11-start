@@ -1,0 +1,56 @@
+#!/bin/sh
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export DISPLAY=":0"
+
+mkdir -p /tmp/.X11-unix /tmp/.ICE-unix /run/user/1000 /var/log
+chown admin:admin /run/user/1000
+chmod 700 /run/user/1000
+chmod 1777 /tmp/.X11-unix /tmp/.ICE-unix
+
+rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 /tmp/hikmah-xorg.conf
+
+# Build clean Xorg config: disable Glamor on modesetting (prevents QEMU virtio-gpu black screen!)
+if [ -e /dev/dri/card0 ]; then
+    cat << 'XCONF_EOF' > /tmp/hikmah-xorg.conf
+Section "Device"
+    Identifier "HikmahGPU"
+    Driver "modesetting"
+    Option "AccelMethod" "none"
+    Option "ShadowFB" "true"
+EndSection
+XCONF_EOF
+else
+    cat << 'XCONF_EOF' > /tmp/hikmah-xorg.conf
+Section "Device"
+    Identifier "HikmahGPU"
+    Driver "fbdev"
+EndSection
+XCONF_EOF
+fi
+
+echo "[Hikmah X11] Starting Xorg on vt1..."
+/usr/lib/xorg/Xorg :0 vt1 -config /tmp/hikmah-xorg.conf -keeptty -nolisten tcp -ac -noreset >/var/log/hikmah-xorg.log 2>&1 &
+XORG_PID=$!
+
+# Wait up to 8 seconds for X11 socket
+WAIT=0
+while [ ! -S /tmp/.X11-unix/X0 ] && [ "$WAIT" -lt 80 ]; do
+    kill -0 "$XORG_PID" 2>/dev/null || break
+    sleep 0.1
+    WAIT=$((WAIT + 1))
+done
+
+if [ ! -S /tmp/.X11-unix/X0 ]; then
+    echo "[ERROR] Xorg start nahi hua! Last lines of /var/log/hikmah-xorg.log:"
+    tail -n 25 /var/log/hikmah-xorg.log 2>/dev/null || true
+    sleep 5
+    exit 1
+fi
+
+# Start Hikmah Desktop Session strictly as unprivileged user 'admin'
+touch /var/log/hikmah-session.log
+chown admin:admin /var/log/hikmah-session.log
+su - admin -c "export DISPLAY=:0 XDG_RUNTIME_DIR=/run/user/1000; exec dbus-run-session -- /usr/bin/hikmah-session" >/var/log/hikmah-session.log 2>&1
+
+kill "$XORG_PID" 2>/dev/null || true
+wait "$XORG_PID" 2>/dev/null || true

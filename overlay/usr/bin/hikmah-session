@@ -1,0 +1,51 @@
+#!/bin/sh
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export DISPLAY="${DISPLAY:-:0}"
+export LANG=C.UTF-8
+export XDG_CURRENT_DESKTOP="XFCE"
+export XDG_CONFIG_HOME="$HOME/.config"
+export XDG_CACHE_HOME="$HOME/.cache"
+export GTK_THEME="Adwaita:dark"
+
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+
+# Immediate visual feedback (slate-blue backdrop + clean left arrow cursor)
+[ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
+xsetroot -cursor_name left_ptr 2>/dev/null || true
+xsetroot -solid "#162232" 2>/dev/null || true
+
+# Apply crisp 1280x720 resolution on whichever virtual output exists
+OUT_NAME="$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')"
+if [ -n "$OUT_NAME" ]; then
+    xrandr --output "$OUT_NAME" --mode 1280x720 2>/dev/null || \
+        xrandr --output "$OUT_NAME" --preferred 2>/dev/null || true
+fi
+
+# Start xfconfd so xfwm4 & xfdesktop load settings cleanly
+if [ -x /usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd ]; then
+    /usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd &
+    sleep 0.4
+fi
+
+# Start XFCE Window Manager (xfwm4)
+xfwm4 --compositor=off &
+WM_PID=$!
+sleep 0.5
+
+# Start xfdesktop (Desktop Icons from ~/Desktop, Drag-Drop, Wallpaper, Right-Click)
+xfdesktop --disable-wm-check &
+DESKTOP_PID=$!
+
+# Dynamically bind Hikmah wallpaper to the actual monitor name detected by xfdesktop
+(
+    sleep 1.2
+    if [ -n "$OUT_NAME" ]; then
+        xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${OUT_NAME}/workspace0/image-style" -n -t int -s 5 2>/dev/null || true
+        xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${OUT_NAME}/workspace0/last-image" -n -t string -s "/usr/share/hikmah/wallpapers/hikmah-dark.png" 2>/dev/null || true
+        xfdesktop --reload 2>/dev/null || true
+    fi
+) &
+
+# Keep session alive while desktop runs
+wait "$DESKTOP_PID"
+kill "$WM_PID" 2>/dev/null || true

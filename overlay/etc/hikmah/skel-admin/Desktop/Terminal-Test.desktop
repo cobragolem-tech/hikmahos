@@ -1,0 +1,8 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Terminal (Test)
+Comment=Temporary X11 terminal before Phase 2 Markaz
+Exec=xterm -bg '#0d1117' -fg '#e6edf3' -fa 'DejaVu Sans Mono' -fs 11
+Icon=utilities-terminal
+Terminal=false

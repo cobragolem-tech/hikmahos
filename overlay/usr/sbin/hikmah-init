@@ -1,0 +1,67 @@
+#!/bin/sh
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export HOME="/root"
+export TERM="linux"
+
+mount -t proc proc /proc 2>/dev/null || true
+mount -t sysfs sysfs /sys 2>/dev/null || true
+mount -t devtmpfs devtmpfs /dev 2>/dev/null || true
+mkdir -p /dev/pts /dev/shm /run /run/dbus /tmp /tmp/.X11-unix /tmp/.ICE-unix
+mount -t devpts devpts /dev/pts 2>/dev/null || true
+mount -t tmpfs tmpfs /dev/shm 2>/dev/null || true
+mount -t tmpfs tmpfs /run 2>/dev/null || true
+mount -t tmpfs tmpfs /tmp 2>/dev/null || true
+mkdir -p /tmp/.X11-unix /tmp/.ICE-unix
+chmod 1777 /tmp /dev/shm /tmp/.X11-unix /tmp/.ICE-unix
+
+mount -o remount,rw / 2>/dev/null || true
+hostname -F /etc/hostname 2>/dev/null || hostname hikmah
+ip link set lo up 2>/dev/null || true
+
+# Load core GPU, USB/PS2 input, and network drivers before udev & Xorg
+for mod in virtio_gpu drm_kms_helper bochs qxl uhci_hcd ehci_hcd xhci_hcd xhci_pci hid usbhid hid_generic evdev psmouse atkbd virtio_net e1000 e1000e r8169; do
+    modprobe "$mod" 2>/dev/null || true
+done
+
+# Start udevd so /dev/dri/card0 and /dev/input/event* populate cleanly for Xorg
+if [ -x /lib/systemd/systemd-udevd ]; then
+    /lib/systemd/systemd-udevd --daemon 2>/dev/null || true
+    udevadm trigger --action=add 2>/dev/null || true
+    udevadm settle --timeout=3 2>/dev/null || true
+fi
+
+# Bring up Ethernet + DHCP in background (instant boot + working internet)
+(
+    for iface in eth0 enp0s3 ens3 enp0s2; do
+        if [ -d "/sys/class/net/$iface" ]; then
+            ip link set "$iface" up 2>/dev/null || true
+            busybox udhcpc -b -q -i "$iface" -s /usr/share/hikmah/udhcpc.script >/dev/null 2>&1 || \
+                dhclient -nw "$iface" >/dev/null 2>&1 || true
+            break
+        fi
+    done
+) &
+
+# Start D-Bus system daemon
+mkdir -p /run/dbus
+rm -f /run/dbus/pid
+if [ -x /usr/bin/dbus-daemon ]; then
+    /usr/bin/dbus-daemon --system --fork 2>/dev/null || true
+fi
+
+# Launch Live X11 Desktop unless hikmah.cli=1 was selected in Limine
+if [ -x /usr/bin/hikmah-x11-start ] && ! grep -q "hikmah.cli=1" /proc/cmdline; then
+    /usr/bin/hikmah-x11-start
+fi
+
+# Fallback / Maintenance CLI Shell on tty1
+clear
+echo "=================================================================="
+echo "  Hikmah OS 2.0 (Zahida) — Console Shell"
+echo "  Users : admin (pass: admin) | root (pass: root)"
+echo "  GUI   : 'sudo /usr/bin/hikmah-x11-start' | Power: 'sudo poweroff -f'"
+echo "=================================================================="
+while true; do
+    setsid -c /bin/su - admin </dev/tty1 >/dev/tty1 2>&1 || su - admin
+    sleep 1
+done

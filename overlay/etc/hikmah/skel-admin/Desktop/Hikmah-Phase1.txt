@@ -1,0 +1,5 @@
+Hikmah OS 2.0 (Zahida) — Phase 1 Step 2 Live X11 Desktop!
+- Display Server : Xorg (X11)
+- Window Manager : xfwm4 (Arc-Dark)
+- Desktop Layer  : xfdesktop4 (No xfce4-panel, No xfce4-settings)
+- Next Step      : Phase 2 (Markaz Terminal + User Privacy Polish)

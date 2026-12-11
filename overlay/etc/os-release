@@ -1,0 +1,6 @@
+PRETTY_NAME="Hikmah OS 2.0 (Zahida)"
+NAME="Hikmah OS"
+VERSION_ID="2.0"
+VERSION="2.0 (Zahida)"
+ID=hikmah
+ID_LIKE=debian

@@ -1,0 +1,10 @@
+# Heavy build artifacts & root-owned chroot (rebuilt locally by scripts)
+/rootfs/
+/build/
+/iso/
+/out/
+*.img
+*.iso
+*.cpio.gz
+*.o
+*.tmp
