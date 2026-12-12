@@ -2,45 +2,43 @@
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export DISPLAY="${DISPLAY:-:0}"
 export LANG=C.UTF-8
+export TZ="Asia/Kolkata"
 export XDG_CURRENT_DESKTOP="XFCE"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="$HOME/.cache"
-export GTK_THEME="Adwaita:dark"
 
-mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$HOME/Videos"
 
-# Immediate visual feedback (slate-blue backdrop + clean left arrow cursor)
-[ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources" 2>/dev/null || true
 xsetroot -cursor_name left_ptr 2>/dev/null || true
-xsetroot -solid "#162232" 2>/dev/null || true
+xsetroot -solid "#0f141c" 2>/dev/null || true
 
-# Apply crisp 1280x720 resolution on whichever virtual output exists
 OUT_NAME="$(xrandr 2>/dev/null | awk '/ connected/{print $1; exit}')"
 if [ -n "$OUT_NAME" ]; then
     xrandr --output "$OUT_NAME" --mode 1280x720 2>/dev/null || \
         xrandr --output "$OUT_NAME" --preferred 2>/dev/null || true
 fi
 
-# Start xfconfd so xfwm4 & xfdesktop load settings cleanly
 if [ -x /usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd ]; then
     /usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd &
-    sleep 0.4
+    sleep 0.35
 fi
 
-# Start XFCE Window Manager (xfwm4)
-xfwm4 --compositor=off &
+# 1. Start XFCE Window Manager with lightweight Compositor ON
+xfwm4 --compositor=on &
 WM_PID=$!
-sleep 0.5
+sleep 0.45
 
-# Start xfdesktop (Desktop Icons from ~/Desktop, Drag-Drop, Wallpaper, Right-Click)
-/usr/bin/thunar --daemon >/tmp/hikmah-files-daemon.log 2>&1 &
+# 2. Start Stock Thunar DBus Daemon
+/usr/bin/thunar --daemon >/tmp/hikmah-thunar-daemon.log 2>&1 &
 sleep 0.25
-xfdesktop --disable-wm-check &
+
+# 3. Start xfdesktop (Desktop Icons & Wallpaper)
+xfdesktop --disable-wm-check >/tmp/hikmah-xfdesktop.log 2>&1 &
 DESKTOP_PID=$!
 
-# Dynamically bind Hikmah wallpaper to the actual monitor name detected by xfdesktop
+# 4. Bind Hikmah dark wallpaper dynamically
 (
-    sleep 1.2
+    sleep 1.0
     if [ -n "$OUT_NAME" ]; then
         xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${OUT_NAME}/workspace0/image-style" -n -t int -s 5 2>/dev/null || true
         xfconf-query -c xfce4-desktop -p "/backdrop/screen0/monitor${OUT_NAME}/workspace0/last-image" -n -t string -s "/usr/share/hikmah/wallpapers/hikmah-dark.png" 2>/dev/null || true
@@ -48,6 +46,16 @@ DESKTOP_PID=$!
     fi
 ) &
 
-# Keep session alive while desktop runs
+# 5. Start Native Hikmah Taskbar & Start Menu (with lightweight auto-respawn safety)
+sleep 0.3
+(
+    while kill -0 "$DESKTOP_PID" 2>/dev/null; do
+        /usr/bin/hikmah-taskbar >>/tmp/hikmah-taskbar.log 2>&1 || true
+        sleep 0.4
+    done
+) &
+BAR_WATCHDOG_PID=$!
+
 wait "$DESKTOP_PID"
-kill "$WM_PID" 2>/dev/null || true
+kill "$BAR_WATCHDOG_PID" "$WM_PID" 2>/dev/null || true
+pkill -u "$(id -un)" hikmah-taskbar 2>/dev/null || true

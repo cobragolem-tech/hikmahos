@@ -1,0 +1,27 @@
+#!/bin/sh
+case "$1" in
+    poweroff)
+        sync
+        exec sudo -n /usr/sbin/poweroff -f 2>/dev/null || exec sudo -n /bin/busybox poweroff -f
+        ;;
+    reboot)
+        sync
+        exec sudo -n /usr/sbin/reboot -f 2>/dev/null || exec sudo -n /bin/busybox reboot -f
+        ;;
+    sleep)
+        sync
+        sudo -n sh -c 'echo mem > /sys/power/state' 2>/dev/null || xset dpms force standby 2>/dev/null || true
+        ;;
+    lock)
+        xset dpms force off 2>/dev/null || true
+        ;;
+    logout)
+        pkill -u "$(id -un)" xfdesktop 2>/dev/null || true
+        pkill -u "$(id -un)" xfwm4 2>/dev/null || true
+        exit 0
+        ;;
+    *)
+        echo "Usage: hikmah-power {poweroff|reboot|sleep|lock|logout}"
+        exit 1
+        ;;
+esac
