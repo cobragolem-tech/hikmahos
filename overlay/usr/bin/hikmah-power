@@ -1,23 +1,49 @@
 #!/bin/sh
+# Dual-compatible Power Helper: works on standard systemd Debian AND Hikmah OS 2.0!
+HAS_SYSTEMD=0
+[ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 && HAS_SYSTEMD=1
+
 case "$1" in
     poweroff)
         sync
-        exec sudo -n /usr/sbin/poweroff -f 2>/dev/null || exec sudo -n /bin/busybox poweroff -f
+        if [ "$HAS_SYSTEMD" -eq 1 ]; then
+            systemctl poweroff 2>/dev/null || sudo -n systemctl poweroff
+        else
+            exec sudo -n /usr/sbin/poweroff -f 2>/dev/null || exec sudo -n /bin/busybox poweroff -f
+        fi
         ;;
     reboot)
         sync
-        exec sudo -n /usr/sbin/reboot -f 2>/dev/null || exec sudo -n /bin/busybox reboot -f
+        if [ "$HAS_SYSTEMD" -eq 1 ]; then
+            systemctl reboot 2>/dev/null || sudo -n systemctl reboot
+        else
+            exec sudo -n /usr/sbin/reboot -f 2>/dev/null || exec sudo -n /bin/busybox reboot -f
+        fi
         ;;
     sleep)
         sync
-        sudo -n sh -c 'echo mem > /sys/power/state' 2>/dev/null || xset dpms force standby 2>/dev/null || true
+        if [ "$HAS_SYSTEMD" -eq 1 ]; then
+            systemctl suspend 2>/dev/null || sudo -n systemctl suspend
+        else
+            sudo -n sh -c 'echo mem > /sys/power/state' 2>/dev/null || xset dpms force standby 2>/dev/null || true
+        fi
         ;;
     lock)
-        xset dpms force off 2>/dev/null || true
+        if command -v xflock4 >/dev/null 2>&1; then
+            xflock4 2>/dev/null || xset dpms force off 2>/dev/null || true
+        elif command -v dm-tool >/dev/null 2>&1; then
+            dm-tool lock 2>/dev/null || xset dpms force off 2>/dev/null || true
+        else
+            xset dpms force off 2>/dev/null || true
+        fi
         ;;
     logout)
-        pkill -u "$(id -un)" xfdesktop 2>/dev/null || true
-        pkill -u "$(id -un)" xfwm4 2>/dev/null || true
+        if command -v xfce4-session-logout >/dev/null 2>&1 && pgrep -u "$(id -un)" xfce4-session >/dev/null 2>&1; then
+            xfce4-session-logout --logout --fast 2>/dev/null || true
+        else
+            pkill -u "$(id -un)" xfdesktop 2>/dev/null || true
+            pkill -u "$(id -un)" xfwm4 2>/dev/null || true
+        fi
         exit 0
         ;;
     *)
