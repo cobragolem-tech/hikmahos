@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+CMD="${1:-}"
+ARG="${2:-}"
+
+if [ -z "$CMD" ] || [ -z "$ARG" ]; then
+    echo "Usage: hikmah-theme-helper {install-icon|install-cursor|remove} <zip_or_name>"
+    exit 1
+fi
+
+# Decide target icons root (/usr/share/icons when root, else ~/.local/share/icons)
+if [ "$(id -u)" -eq 0 ]; then
+    TARGET_ROOT="/usr/share/icons"
+else
+    TARGET_ROOT="$HOME/.local/share/icons"
+    mkdir -p "$TARGET_ROOT"
+fi
+
+if [ "$CMD" = "remove" ]; then
+    NAME="$ARG"
+    if [[ "$NAME" == *"/"* ]] || [[ "$NAME" == *".."* ]] || [ -z "$NAME" ]; then
+        echo "Error: Invalid pack name."
+        exit 1
+    fi
+    case "${NAME,,}" in
+        tango|adwaita|hicolor|locolor|default)
+            echo "Protected: Default system pack ($NAME) cannot be removed."
+            exit 1
+            ;;
+    esac
+    REMOVED=0
+    for base in "/usr/share/icons" "$HOME/.local/share/icons"; do
+        P="$base/$NAME"
+        if [ -d "$P" ] && { [ -f "$P/.hikmah-custom" ] || [ "$base" = "$HOME/.local/share/icons" ]; }; then
+            rm -rf "$P"
+            REMOVED=1
+        fi
+    done
+    if [ "$REMOVED" -eq 1 ]; then
+        echo "OK:$NAME"
+        exit 0
+    else
+        echo "Protected: Only user-uploaded custom packs can be removed."
+        exit 1
+    fi
+fi
+
+# Install icon or cursor ZIP with STRICT validation + zero trash left behind!
+if [ ! -f "$ARG" ]; then
+    echo "Error: File not found."
+    exit 1
+fi
+
+TMP_DIR="/tmp/hikmah-zip-$$"
+rm -rf "$TMP_DIR"
+mkdir -p "$TMP_DIR"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+if ! unzip -q -o "$ARG" -d "$TMP_DIR" 2>/dev/null; then
+    echo "Not Supported: Corrupt or invalid ZIP archive."
+    exit 1
+fi
+
+# Locate theme root (either directly inside ZIP or inside a single top-level folder)
+THEME_ROOT=""
+RAW_NAME=""
+if [ "$CMD" = "install-icon" ]; then
+    if [ -f "$TMP_DIR/index.theme" ]; then
+        THEME_ROOT="$TMP_DIR"
+        RAW_NAME="$(basename "$ARG" .zip)"
+    else
+        FOUND_IDX="$(find "$TMP_DIR" -maxdepth 2 -name "index.theme" | head -n1 || true)"
+        if [ -n "$FOUND_IDX" ]; then
+            THEME_ROOT="$(dirname "$FOUND_IDX")"
+            RAW_NAME="$(basename "$THEME_ROOT")"
+        fi
+    fi
+
+    if [ -z "$THEME_ROOT" ] || [ ! -f "$THEME_ROOT/index.theme" ]; then
+        echo "Not Supported: Not a valid Icon Pack (missing index.theme)."
+        exit 1
+    fi
+    if ! grep -q "\[Icon Theme\]" "$THEME_ROOT/index.theme" || ! grep -q "^Directories=." "$THEME_ROOT/index.theme"; then
+        echo "Not Supported: Invalid icon theme metadata in index.theme."
+        exit 1
+    fi
+    # Reject cursor-only packs uploaded into Icons section!
+    HAS_ICON_SUB=0
+    for sd in scalable 16x16 22x22 24x24 32x32 48x48 64x64 apps places actions status devices mimetypes; do
+        if [ -d "$THEME_ROOT/$sd" ]; then HAS_ICON_SUB=1; break; fi
+    done
+    if [ "$HAS_ICON_SUB" -eq 0 ]; then
+        echo "Not Supported: This ZIP is not an Icon Pack (looks like a Cursor pack or unsupported folder)."
+        exit 1
+    fi
+
+elif [ "$CMD" = "install-cursor" ]; then
+    if [ -d "$TMP_DIR/cursors" ]; then
+        THEME_ROOT="$TMP_DIR"
+        RAW_NAME="$(basename "$ARG" .zip)"
+    else
+        FOUND_CUR="$(find "$TMP_DIR" -maxdepth 2 -type d -name "cursors" | head -n1 || true)"
+        if [ -n "$FOUND_CUR" ]; then
+            THEME_ROOT="$(dirname "$FOUND_CUR")"
+            RAW_NAME="$(basename "$THEME_ROOT")"
+        fi
+    fi
+
+    if [ -z "$THEME_ROOT" ] || [ ! -d "$THEME_ROOT/cursors" ]; then
+        echo "Not Supported: Not a valid Cursor Pack (missing cursors/ folder)."
+        exit 1
+    fi
+    # Verify actual Xcursor binary files exist inside cursors/
+    HAS_XCUR=0
+    for cf in "$THEME_ROOT/cursors/"*; do
+        [ -f "$cf" ] || continue
+        if head -c 4 "$cf" 2>/dev/null | grep -q "Xcur"; then
+            HAS_XCUR=1
+            break
+        fi
+    done
+    if [ "$HAS_XCUR" -eq 0 ]; then
+        echo "Not Supported: No valid X11 cursor files (Xcur) found inside cursors/."
+        exit 1
+    fi
+else
+    echo "Error: Unknown command ($CMD)."
+    exit 1
+fi
+
+# Sanitize target pack name and protect default names
+SAFE_NAME="$(echo "$RAW_NAME" | tr -cd 'A-Za-z0-9._-')"
+[ -n "$SAFE_NAME" ] || SAFE_NAME="CustomPack"
+case "${SAFE_NAME,,}" in
+    tango|adwaita|hicolor|locolor|default) SAFE_NAME="${SAFE_NAME}-Custom" ;;
+esac
+
+DEST="$TARGET_ROOT/$SAFE_NAME"
+rm -rf "$DEST"
+mkdir -p "$DEST"
+cp -a "$THEME_ROOT"/. "$DEST"/
+touch "$DEST/.hikmah-custom"
+chmod -R a+rX "$DEST"
+
+if [ "$CMD" = "install-icon" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -q "$DEST" 2>/dev/null || true
+fi
+
+echo "OK:$SAFE_NAME"
+exit 0

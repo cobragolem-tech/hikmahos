@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Settings
+GenericName=System Settings
+Comment=Configure Appearance, Icons, Network, Display, Devices and System Modules
+Exec=/usr/bin/hikmah-settings
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+StartupNotify=true

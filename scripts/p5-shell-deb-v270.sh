@@ -48,7 +48,7 @@ STORE_DIR="$REAL_HOME/hikmahstore"
 
 ROOT_IMG="$OUT_DIR/hikmah-v2-root.img"
 BOOT_ISO="$OUT_DIR/hikmah-v2-boot.iso"
-DEB_VER="2.7.0"
+DEB_VER="2.7.1"
 DEB_OUT="$OUT_DIR/hikmah-shell_${DEB_VER}_amd64.deb"
 MNT_DIR="/tmp/hikmah-v2-v270-mnt-$$"
 DEB_STAGE="/tmp/hikmah-shell-deb-$$"
@@ -982,7 +982,7 @@ void hikmah_apply_theme_css(HikmahShell *sh) {
         ".dock-btn.dragging { background-color: %s; border: 1px solid %s; box-shadow: inset 0 0 0 1px %s; }\n"
         ".dock-count { font-size: 9px; font-weight: 700; color: %s; }\n"
         /* Clock & Peek Strip */
-        ".tray-clock-btn { padding: 0 10px; margin: 0; border-radius: 0; background-color: transparent; "
+        ".tray-clock-btn { padding: 0 5px; margin: 0; border-radius: 0; background-color: transparent; "
         "  border: none; box-shadow: none; color: %s; }\n"
         ".tray-clock-btn:hover { background-color: %s; }\n"
         ".clk-time { font-size: 11px; font-weight: 600; color: %s; }\n"
@@ -4021,7 +4021,7 @@ static void build_taskbar_window(HikmahShell *sh) {
     gtk_widget_set_tooltip_text(clk_btn, "Calendar & Notifications");
     gtk_style_context_add_class(gtk_widget_get_style_context(clk_btn), "tray-clock-btn");
 
-    GtkWidget *clk_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *clk_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
     gtk_widget_set_valign(clk_row, GTK_ALIGN_CENTER);
 
     sh->notif_badge_lbl = gtk_label_new("");
@@ -4039,8 +4039,8 @@ static void build_taskbar_window(HikmahShell *sh) {
     gtk_box_pack_start(GTK_BOX(clk_col), sh->clk_time_lbl, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(clk_col), sh->clk_date_lbl, FALSE, FALSE, 0);
 
-    gtk_box_pack_start(GTK_BOX(clk_row), sh->notif_badge_lbl, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(clk_row), clk_col, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(clk_row), sh->notif_badge_lbl, FALSE, FALSE, 0);
     gtk_container_add(GTK_CONTAINER(clk_btn), clk_row);
     g_signal_connect(clk_btn, "clicked", G_CALLBACK(on_clock_clicked), sh);
     gtk_box_pack_start(GTK_BOX(tray), clk_btn, FALSE, FALSE, 0);
@@ -7573,7 +7573,7 @@ if [ "$INSTALL_HOST" -eq 1 ]; then
     echo "[6/6] School Debian PC par hikmah-shell_${DEB_VER}_amd64.deb install & xfce4-panel remove kar raha hoon..."
 
     # Install .deb cleanly via apt (resolves all dependencies automatically!)
-    sudo apt-get install -y "$DEB_OUT"
+    sudo apt-get install -y --reinstall "$DEB_OUT"
 
     # Stop old panel & conflicting xfce4-notifyd first
     pkill -u "$REAL_USER" -x xfce4-panel 2>/dev/null || true
