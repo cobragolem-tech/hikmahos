@@ -1856,9 +1856,9 @@ void hikmah_cc_init(HikmahShell *sh) {
         if (!_cc_fix_css) {
             _cc_fix_css = gtk_css_provider_new();
             gtk_css_provider_load_from_data(_cc_fix_css,
-                ".cc-slider-icon, button.cc-slider-icon { min-width: 30px; min-height: 30px; padding: 0; margin: 0; border: none; border-radius: 6px; background-color: transparent; background-image: none; box-shadow: none; }\n"
-                "button.cc-slider-icon:hover { background-color: rgba(128,128,128,0.22); }\n"
-                "button.cc-slider-icon:active { background-color: rgba(128,128,128,0.32); }\n"
+                ".cc-slider-icon, button.cc-slider-icon, button.cc-icon-btn, button.cc-round-btn { min-width: 30px; min-height: 30px; padding: 0; margin: 0; border: none; border-radius: 999px; background-color: transparent; background-image: none; box-shadow: none; }\n"
+                "button.cc-slider-icon:hover, button.cc-icon-btn:hover, button.cc-round-btn:hover { background-color: rgba(128,128,128,0.24); }\n"
+                "button.cc-slider-icon:active, button.cc-icon-btn:active, button.cc-round-btn:active { background-color: rgba(128,128,128,0.36); }\n"
                 "scale.cc-slider { padding: 6px 0; min-height: 22px; }\n"
                 "scale.cc-slider trough { min-height: 4px; border-radius: 999px; }\n"
                 "scale.cc-slider highlight { min-height: 4px; border-radius: 999px; }\n"
@@ -1922,6 +1922,10 @@ void hikmah_cc_init(HikmahShell *sh) {
     gtk_widget_set_tooltip_text(sh->cc_foot_pwr_btn, "Power");
     gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_foot_pwr_btn), "cc-icon-btn");
     gtk_button_set_image(GTK_BUTTON(sh->cc_foot_pwr_btn), hikmah_make_icon("system-shutdown-symbolic", 16));
+    gtk_widget_set_size_request(sh->cc_foot_pwr_btn, 30, 30);
+    gtk_widget_set_halign(sh->cc_foot_pwr_btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(sh->cc_foot_pwr_btn, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_foot_pwr_btn), "cc-round-btn");
     g_signal_connect(sh->cc_foot_pwr_btn, "clicked", G_CALLBACK(on_cc_footer_power_clicked), sh);
     gtk_box_pack_start(GTK_BOX(foot), sh->cc_foot_pwr_btn, FALSE, FALSE, 0);
 
@@ -1932,6 +1936,10 @@ void hikmah_cc_init(HikmahShell *sh) {
     gtk_widget_set_tooltip_text(set_btn, "Taskbar & Theme Settings");
     gtk_style_context_add_class(gtk_widget_get_style_context(set_btn), "cc-icon-btn");
     gtk_button_set_image(GTK_BUTTON(set_btn), hikmah_make_icon("emblem-system-symbolic", 16));
+    gtk_widget_set_size_request(set_btn, 30, 30);
+    gtk_widget_set_halign(set_btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(set_btn, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(set_btn), "cc-round-btn");
     g_signal_connect(set_btn, "clicked", G_CALLBACK(on_cc_footer_settings_clicked), sh);
     gtk_box_pack_end(GTK_BOX(foot), set_btn, FALSE, FALSE, 0);
 
