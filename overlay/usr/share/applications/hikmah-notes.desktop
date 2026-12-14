@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Notes
+GenericName=Text Editor
+Comment=Classic Windows 10 style Notepad for Hikmah OS
+Exec=/usr/bin/hikmah-notes %F
+Icon=accessories-text-editor
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/html;text/css;text/javascript;text/markdown;text/x-csrc;text/x-chdr;text/x-python;application/json;application/xml;application/x-shellscript;
+StartupNotify=true
