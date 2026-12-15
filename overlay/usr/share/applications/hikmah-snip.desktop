@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Snipping Tool
+GenericName=Screenshot Utility
+Comment=Windows 10/11 style Instant Screen Capture, 2x Magnifier & OCR for Hikmah OS 2.0
+Exec=/usr/bin/hikmah-snip
+Icon=hikmah-snip
+Terminal=false
+Categories=Utility;Graphics;Photography;
+Keywords=screenshot;snip;capture;screen;printscreen;ocr;
+StartupNotify=false
