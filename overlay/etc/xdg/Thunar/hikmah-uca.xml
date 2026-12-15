@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<actions>
+  <action>
+    <icon>xarchiver</icon>
+    <name>Extract Here (XArchiver)</name>
+    <submenu></submenu>
+    <unique-id>1765800001-extract</unique-id>
+    <command>xarchiver --extract-to=%d %F</command>
+    <description>Extract archive contents into current folder</description>
+    <patterns>*.zip;*.ZIP;*.rar;*.RAR;*.7z;*.7Z;*.tar;*.tar.gz;*.tgz;*.tar.bz2;*.tbz2;*.tar.xz;*.txz;*.gz;*.bz2;*.xz</patterns>
+    <directories/>
+    <other-files/>
+    <audio-files/>
+    <image-files/>
+    <video-files/>
+  </action>
+  <action>
+    <icon>xarchiver</icon>
+    <name>Compress with XArchiver...</name>
+    <submenu></submenu>
+    <unique-id>1765800002-compress</unique-id>
+    <command>xarchiver --compress %F</command>
+    <description>Create ZIP, 7Z, or TAR archive from selected files</description>
+    <patterns>*</patterns>
+    <directories/>
+    <other-files/>
+    <audio-files/>
+    <image-files/>
+    <video-files/>
+  </action>
+</actions>
