@@ -1,0 +1,11 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Voice Recorder
+GenericName=Sound Recorder
+Comment=Voice Recorder for Hikmah OS 2.0 (~/Recordings)
+Exec=/usr/bin/hikmah-recorder
+Icon=hikmah-recorder
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;Utility;
+StartupNotify=true

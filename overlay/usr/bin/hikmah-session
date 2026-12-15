@@ -2,10 +2,10 @@
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 export DISPLAY="${DISPLAY:-:0}"
 export LANG=C.UTF-8
-export TZ="Asia/Kolkata"
 export XDG_CURRENT_DESKTOP="XFCE"
 export XDG_CONFIG_HOME="$HOME/.config"
 export XDG_CACHE_HOME="$HOME/.cache"
+export GTK_THEME="Adwaita:dark"
 
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$HOME/Videos"
 
@@ -23,12 +23,12 @@ if [ -x /usr/lib/x86_64-linux-gnu/xfce4/xfconf/xfconfd ]; then
     sleep 0.35
 fi
 
-# 1. Start XFCE Window Manager with lightweight Compositor ON
+# 1. Start XFCE Window Manager with lightweight Compositor ON (smooth UI + live hover thumbnails!)
 xfwm4 --compositor=on &
 WM_PID=$!
 sleep 0.45
 
-# 2. Start Stock Thunar DBus Daemon
+# 2. Start Stock Thunar DBus Daemon (for Desktop double-click launchers)
 /usr/bin/thunar --daemon >/tmp/hikmah-thunar-daemon.log 2>&1 &
 sleep 0.25
 
@@ -46,16 +46,10 @@ DESKTOP_PID=$!
     fi
 ) &
 
-# 5. Start Native Hikmah Taskbar & Start Menu (with lightweight auto-respawn safety)
+# 5. Start Native Hikmah Docklike Taskbar & Start Menu
 sleep 0.3
-(
-    while kill -0 "$DESKTOP_PID" 2>/dev/null; do
-        /usr/bin/hikmah-taskbar >>/tmp/hikmah-taskbar.log 2>&1 || true
-        sleep 0.4
-    done
-) &
-BAR_WATCHDOG_PID=$!
+/usr/bin/hikmah-taskbar >/tmp/hikmah-taskbar.log 2>&1 &
+BAR_PID=$!
 
 wait "$DESKTOP_PID"
-kill "$BAR_WATCHDOG_PID" "$WM_PID" 2>/dev/null || true
-pkill -u "$(id -un)" hikmah-taskbar 2>/dev/null || true
+kill "$BAR_PID" "$WM_PID" 2>/dev/null || true

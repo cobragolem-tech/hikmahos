@@ -1391,7 +1391,7 @@ static void cc_rebuild_tiles(HikmahShell *sh) {
     }
 
     /* 5. Power Mode (ALWAYS visible — opens 3-mode selector, NOT a toggle!) */
-    const char *pm_lbl = (sh->power_mode == 0) ? "Power Saving" : (sh->power_mode == 2 ? "Power Mode" : "Normal");
+    const char *pm_lbl = (sh->power_mode == 0) ? "Power Saving" : (sh->power_mode == 2 ? "Performance" : "Normal");
     tiles[cnt++] = make_full_tile(sh, cc_pick_icon("power-profile-balanced-symbolic", "preferences-system-power-symbolic", "utilities-system-monitor-symbolic"),
         "Power Mode", pm_lbl, (sh->power_mode != 1), true,
         G_CALLBACK(on_tile_power_open));
@@ -1705,7 +1705,7 @@ static GtkWidget *build_power_subpage(HikmahShell *sh) {
     const char *modes[3][3] = {
         { "battery-low-symbolic",               "Power Saving", "Reduce CPU frequency to extend battery life" },
         { cc_pick_icon("power-profile-balanced-symbolic", "preferences-system-power-symbolic", "utilities-system-monitor-symbolic"),    "Normal",       "Balanced performance and power efficiency"   },
-        { cc_pick_icon("power-profile-performance-symbolic", "battery-full-charged-symbolic", "weather-clear-symbolic"), "Power Mode",   "Maximum CPU clock and responsiveness"        }
+        { cc_pick_icon("power-profile-performance-symbolic", "battery-full-charged-symbolic", "weather-clear-symbolic"), "Performance", "Maximum CPU clock and responsiveness"        }
     };
     for (int i = 0; i < 3; i++) {
         GtkWidget *btn = gtk_button_new();
@@ -1818,27 +1818,56 @@ void hikmah_cc_init(HikmahShell *sh) {
     /* Brightness row (Flexible) */
     sh->cc_bright_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     gtk_widget_set_no_show_all(sh->cc_bright_row, TRUE);
-    GtkWidget *bic = hikmah_make_icon("display-brightness-symbolic", 16);
+    GtkWidget *bic = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_size_request(bic, 30, 30);
+    gtk_widget_set_halign(bic, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(bic, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(bic), "cc-slider-icon");
+    GtkWidget *bic_img = hikmah_make_icon("display-brightness-symbolic", 16);
+    gtk_widget_set_halign(bic_img, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(bic_img, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(bic), bic_img, TRUE, TRUE, 0);
     sh->cc_bright_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 5.0, 100.0, 1.0);
     gtk_scale_set_draw_value(GTK_SCALE(sh->cc_bright_scale), FALSE);
     gtk_widget_set_hexpand(sh->cc_bright_scale, TRUE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_bright_scale), "cc-slider");
     g_signal_connect(sh->cc_bright_scale, "value-changed", G_CALLBACK(on_bright_scale_changed), sh);
     sh->cc_bright_pct_lbl = gtk_label_new("100%");
     gtk_widget_set_size_request(sh->cc_bright_pct_lbl, 34, -1);
     gtk_label_set_xalign(GTK_LABEL(sh->cc_bright_pct_lbl), 1.0f);
     gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_bright_pct_lbl), "cc-tile-sub");
-    gtk_box_pack_start(GTK_BOX(sh->cc_bright_row), bic, FALSE, FALSE, 4);
+    gtk_box_pack_start(GTK_BOX(sh->cc_bright_row), bic, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sh->cc_bright_row), sh->cc_bright_scale, TRUE, TRUE, 0);
     gtk_box_pack_end(GTK_BOX(sh->cc_bright_row), sh->cc_bright_pct_lbl, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(sl_box), sh->cc_bright_row, FALSE, FALSE, 0);
 
     /* Volume row (Always visible + clickable icon to Mute/Unmute) */
-    GtkWidget *vrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
+    GtkWidget *vrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 8);
     sh->cc_vol_icon_btn = gtk_button_new();
     gtk_button_set_relief(GTK_BUTTON(sh->cc_vol_icon_btn), GTK_RELIEF_NONE);
     gtk_widget_set_can_focus(sh->cc_vol_icon_btn, FALSE);
     gtk_widget_set_tooltip_text(sh->cc_vol_icon_btn, "Mute / Unmute");
-    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_vol_icon_btn), "cc-icon-btn");
+    gtk_widget_set_size_request(sh->cc_vol_icon_btn, 30, 30);
+    gtk_widget_set_halign(sh->cc_vol_icon_btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(sh->cc_vol_icon_btn, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_vol_icon_btn), "cc-slider-icon");
+    {
+        static GtkCssProvider *_cc_fix_css = NULL;
+        if (!_cc_fix_css) {
+            _cc_fix_css = gtk_css_provider_new();
+            gtk_css_provider_load_from_data(_cc_fix_css,
+                ".cc-slider-icon, button.cc-slider-icon, button.cc-icon-btn, button.cc-round-btn { min-width: 30px; min-height: 30px; padding: 0; margin: 0; border: none; border-radius: 999px; background-color: transparent; background-image: none; box-shadow: none; }\n"
+                "button.cc-slider-icon:hover, button.cc-icon-btn:hover, button.cc-round-btn:hover { background-color: rgba(128,128,128,0.24); }\n"
+                "button.cc-slider-icon:active, button.cc-icon-btn:active, button.cc-round-btn:active { background-color: rgba(128,128,128,0.36); }\n"
+                "scale.cc-slider { padding: 6px 0; min-height: 22px; }\n"
+                "scale.cc-slider trough { min-height: 4px; border-radius: 999px; }\n"
+                "scale.cc-slider highlight { min-height: 4px; border-radius: 999px; }\n"
+                "scale.cc-slider slider { min-width: 14px; min-height: 14px; margin: -5px 0; padding: 0; border-radius: 999px; background-color: #f4f4f6; background-image: none; border: 1px solid rgba(0,0,0,0.35); box-shadow: 0 1px 3px rgba(0,0,0,0.45); }\n"
+                "scale.cc-slider slider:hover { background-color: #ffffff; }\n", -1, NULL);
+            GdkScreen *_sc = gdk_screen_get_default();
+            if (_sc) gtk_style_context_add_provider_for_screen(_sc, GTK_STYLE_PROVIDER(_cc_fix_css), GTK_STYLE_PROVIDER_PRIORITY_USER + 10);
+        }
+    }
     sh->cc_vol_img = gtk_image_new_from_icon_name("audio-volume-high-symbolic", GTK_ICON_SIZE_MENU);
     gtk_image_set_pixel_size(GTK_IMAGE(sh->cc_vol_img), 16);
     gtk_button_set_image(GTK_BUTTON(sh->cc_vol_icon_btn), sh->cc_vol_img);
@@ -1847,6 +1876,7 @@ void hikmah_cc_init(HikmahShell *sh) {
     sh->cc_vol_scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0.0, 100.0, 1.0);
     gtk_scale_set_draw_value(GTK_SCALE(sh->cc_vol_scale), FALSE);
     gtk_widget_set_hexpand(sh->cc_vol_scale, TRUE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_vol_scale), "cc-slider");
     g_signal_connect(sh->cc_vol_scale, "value-changed", G_CALLBACK(on_vol_scale_changed), sh);
 
     sh->cc_vol_pct_lbl = gtk_label_new("70%");
@@ -1892,6 +1922,10 @@ void hikmah_cc_init(HikmahShell *sh) {
     gtk_widget_set_tooltip_text(sh->cc_foot_pwr_btn, "Power");
     gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_foot_pwr_btn), "cc-icon-btn");
     gtk_button_set_image(GTK_BUTTON(sh->cc_foot_pwr_btn), hikmah_make_icon("system-shutdown-symbolic", 16));
+    gtk_widget_set_size_request(sh->cc_foot_pwr_btn, 30, 30);
+    gtk_widget_set_halign(sh->cc_foot_pwr_btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(sh->cc_foot_pwr_btn, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(sh->cc_foot_pwr_btn), "cc-round-btn");
     g_signal_connect(sh->cc_foot_pwr_btn, "clicked", G_CALLBACK(on_cc_footer_power_clicked), sh);
     gtk_box_pack_start(GTK_BOX(foot), sh->cc_foot_pwr_btn, FALSE, FALSE, 0);
 
@@ -1902,6 +1936,10 @@ void hikmah_cc_init(HikmahShell *sh) {
     gtk_widget_set_tooltip_text(set_btn, "Taskbar & Theme Settings");
     gtk_style_context_add_class(gtk_widget_get_style_context(set_btn), "cc-icon-btn");
     gtk_button_set_image(GTK_BUTTON(set_btn), hikmah_make_icon("emblem-system-symbolic", 16));
+    gtk_widget_set_size_request(set_btn, 30, 30);
+    gtk_widget_set_halign(set_btn, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(set_btn, GTK_ALIGN_CENTER);
+    gtk_style_context_add_class(gtk_widget_get_style_context(set_btn), "cc-round-btn");
     g_signal_connect(set_btn, "clicked", G_CALLBACK(on_cc_footer_settings_clicked), sh);
     gtk_box_pack_end(GTK_BOX(foot), set_btn, FALSE, FALSE, 0);
 
