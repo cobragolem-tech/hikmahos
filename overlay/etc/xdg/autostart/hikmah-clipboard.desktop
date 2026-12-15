@@ -2,7 +2,7 @@
 Version=1.0
 Type=Application
 Name=Hikmah Clipboard Daemon
-Comment=Background Clipboard History Recorder for Hikmah OS 2.0
+Comment=Background Clipboard History & Emoji Picker Service for Hikmah OS 2.0
 Exec=/usr/bin/hikmah-clipboard --daemon
 Icon=hikmah-clipboard
 Terminal=false
