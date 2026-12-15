@@ -2,11 +2,11 @@
 Version=1.0
 Type=Application
 Name=Gallery
-GenericName=Photos & Videos Gallery
-Comment=Hikmah OS 2.0 Photos, Albums, Vault & Video Gallery
-Exec=/usr/bin/hikmah-gallery %F
+GenericName=Photos & Video Player
+Comment=Hikmah OS 2.0 Default Gallery, Photo Editor & Video Player
+Exec=/usr/bin/hikmah-gallery %U
 Icon=hikmah-gallery
 Terminal=false
-Categories=Graphics;AudioVideo;Viewer;Photography;
-MimeType=image/jpeg;image/png;image/webp;image/gif;image/bmp;image/tiff;video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/quicktime;
+Categories=Graphics;AudioVideo;Player;Video;Viewer;Photography;
+MimeType=image/jpeg;image/jpg;image/png;image/webp;image/gif;image/bmp;image/x-ms-bmp;image/tiff;image/heic;image/heif;image/avif;video/mp4;video/x-matroska;video/webm;video/x-msvideo;video/avi;video/quicktime;video/x-flv;video/x-ms-wmv;video/mpeg;video/mp2t;video/3gpp;video/ogg;application/x-matroska;
 StartupNotify=true
