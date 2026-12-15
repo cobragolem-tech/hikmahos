@@ -146,6 +146,8 @@ static void load_config(HikmahShell *sh) {
             snprintf(sh->hotspot_pass, sizeof(sh->hotspot_pass), "%.63s", line + 13);
         } else if (strncmp(line, "HOTSPOT_SEC=", 12) == 0 && line[12]) {
             snprintf(sh->hotspot_sec, sizeof(sh->hotspot_sec), "%.31s", line + 12);
+        } else if (strncmp(line, "INTELLIGENT_AUTOHIDE=", 21) == 0) {
+            sh->intelligent_autohide = (atoi(line + 21) != 0);
         }
     }
     fclose(f);
@@ -160,6 +162,7 @@ void hikmah_save_config(HikmahShell *sh) {
     fprintf(f, "THEME=%s\n", sh->dark_theme ? "dark" : "light");
     fprintf(f, "ACCENT_COLOR=%s\n", sh->accent_color[0] ? sh->accent_color : "#3b82f6");
     fprintf(f, "USE_CUSTOM_COLOR=%d\n", sh->use_custom_color ? 1 : 0);
+    fprintf(f, "INTELLIGENT_AUTOHIDE=%d\n", sh->intelligent_autohide ? 1 : 0);
     fprintf(f, "CUSTOM_COLOR=%s\n", sh->custom_color);
     fprintf(f, "LOCKED=%d\n", sh->locked ? 1 : 0);
     fprintf(f, "HOVER_PEEK=%d\n", sh->enable_hover_peek ? 1 : 0);
@@ -929,7 +932,9 @@ static void position_taskbar(HikmahShell *sh) {
     gtk_widget_set_size_request(sh->bar_win, sh->mon_w, sh->bar_h);
     gtk_window_resize(GTK_WINDOW(sh->bar_win), sh->mon_w, h);
     gtk_window_move(GTK_WINDOW(sh->bar_win), sh->mon_x, sh->mon_y + sh->mon_h - h);
-    apply_x11_strut(sh, h);
+    int st_h = (sh->intelligent_autohide || sh->bar_hidden_fs) ? 0 : h;
+    sh->last_strut_h = st_h;
+    apply_x11_strut(sh, st_h);
 }
 
 static void on_bar_size_allocate(GtkWidget *w, GdkRectangle *alloc, gpointer data) {
@@ -938,8 +943,213 @@ static void on_bar_size_allocate(GtkWidget *w, GdkRectangle *alloc, gpointer dat
     if (alloc->height >= 24 && alloc->height != sh->actual_bar_h) {
         sh->actual_bar_h = alloc->height;
         gtk_window_move(GTK_WINDOW(sh->bar_win), sh->mon_x, sh->mon_y + sh->mon_h - sh->actual_bar_h);
-        apply_x11_strut(sh, sh->actual_bar_h);
+        int st_h = (sh->intelligent_autohide || sh->bar_hidden_fs) ? 0 : sh->actual_bar_h;
+        sh->last_strut_h = st_h;
+        apply_x11_strut(sh, st_h);
     }
+}
+
+
+/* ==================== COMPULSORY FULLSCREEN HIDE & INTELLIGENT AUTO-HIDE ==================== */
+static bool tb_any_popup_visible(HikmahShell *sh) {
+    if (sh->menu_win       && gtk_widget_get_visible(sh->menu_win))       return true;
+    if (sh->cc_win         && gtk_widget_get_visible(sh->cc_win))         return true;
+    if (sh->cal_win        && gtk_widget_get_visible(sh->cal_win))        return true;
+    if (sh->overflow_win   && gtk_widget_get_visible(sh->overflow_win))   return true;
+    if (sh->tray_popup_win && gtk_widget_get_visible(sh->tray_popup_win)) return true;
+    if (sh->preview_win    && gtk_widget_get_visible(sh->preview_win))    return true;
+    return false;
+}
+
+static bool tb_x11_window_has_fullscreen_atom(Display *xdpy, Window xid) {
+    if (!xdpy || !xid) return false;
+    Atom a_state = XInternAtom(xdpy, "_NET_WM_STATE", False);
+    Atom a_fs    = XInternAtom(xdpy, "_NET_WM_STATE_FULLSCREEN", False);
+    Atom actual_type = None;
+    int actual_fmt = 0;
+    unsigned long nitems = 0, bytes_after = 0;
+    unsigned char *prop = NULL;
+    bool is_fs = false;
+    if (XGetWindowProperty(xdpy, xid, a_state, 0, 32, False, XA_ATOM,
+                           &actual_type, &actual_fmt, &nitems, &bytes_after, &prop) == Success && prop) {
+        Atom *atoms = (Atom *)prop;
+        for (unsigned long i = 0; i < nitems; i++) {
+            if (atoms[i] == a_fs) { is_fs = true; break; }
+        }
+        XFree(prop);
+    }
+    return is_fs;
+}
+
+static gboolean tb_slide_anim_cb(gpointer data) {
+    HikmahShell *sh = (HikmahShell *)data;
+    if (!sh->bar_win) { sh->bar_slide_tid = 0; return G_SOURCE_REMOVE; }
+    int h = sh->actual_bar_h > 0 ? sh->actual_bar_h : sh->bar_h;
+    if (h < 24) h = 44;
+
+    double diff = sh->bar_slide_target - sh->bar_slide_cur;
+    if (fabs(diff) <= 0.8) {
+        sh->bar_slide_cur = sh->bar_slide_target;
+    } else {
+        sh->bar_slide_cur += diff * 0.30;
+    }
+
+    int base_y = sh->mon_y + sh->mon_h - h;
+    int cur_y  = base_y + (int)(sh->bar_slide_cur + 0.5);
+
+    if (sh->bar_slide_target < (double)h && !gtk_widget_get_visible(sh->bar_win)) {
+        gtk_widget_show(sh->bar_win);
+    }
+    gtk_window_move(GTK_WINDOW(sh->bar_win), sh->mon_x, cur_y);
+
+    if (fabs(sh->bar_slide_target - sh->bar_slide_cur) <= 0.8) {
+        if (sh->bar_slide_target >= (double)h) {
+            gtk_widget_hide(sh->bar_win);
+        }
+        sh->bar_slide_tid = 0;
+        return G_SOURCE_REMOVE;
+    }
+    return G_SOURCE_CONTINUE;
+}
+
+static void tb_set_slide_target(HikmahShell *sh, bool should_hide) {
+    int h = sh->actual_bar_h > 0 ? sh->actual_bar_h : sh->bar_h;
+    if (h < 24) h = 44;
+    double target = should_hide ? (double)(h + 4) : 0.0;
+    if (fabs(sh->bar_slide_target - target) < 0.5) {
+        if (!should_hide && sh->bar_win && !gtk_widget_get_visible(sh->bar_win)) {
+            gtk_widget_show(sh->bar_win);
+            gtk_window_move(GTK_WINDOW(sh->bar_win), sh->mon_x, sh->mon_y + sh->mon_h - h);
+        }
+        return;
+    }
+    sh->bar_slide_target = target;
+    if (!should_hide && sh->bar_win && !gtk_widget_get_visible(sh->bar_win)) {
+        sh->bar_slide_cur = (double)(h + 4);
+        gtk_window_move(GTK_WINDOW(sh->bar_win), sh->mon_x, sh->mon_y + sh->mon_h + 4);
+        gtk_widget_show(sh->bar_win);
+    }
+    if (sh->bar_slide_tid == 0) {
+        sh->bar_slide_tid = g_timeout_add(16, tb_slide_anim_cb, sh);
+    }
+}
+
+static gboolean tb_autohide_watch_cb(gpointer data) {
+    HikmahShell *sh = (HikmahShell *)data;
+    if (!sh->bar_win || !sh->wnck_screen) return G_SOURCE_CONTINUE;
+
+    int h = sh->actual_bar_h > 0 ? sh->actual_bar_h : sh->bar_h;
+    if (h < 24) h = 44;
+    int bar_top = sh->mon_y + sh->mon_h - h;
+
+    GdkDisplay *gdpy = gdk_display_get_default();
+    Display *xdpy = gdpy ? gdk_x11_display_get_xdisplay(gdpy) : NULL;
+    WnckWorkspace *active_ws = wnck_screen_get_active_workspace(sh->wnck_screen);
+    Window self_xid = 0;
+    if (gtk_widget_get_window(sh->bar_win))
+        self_xid = gdk_x11_window_get_xid(gtk_widget_get_window(sh->bar_win));
+
+    bool fs_found = false;
+    bool overlap_found = false;
+
+    if (gdpy) gdk_x11_display_error_trap_push(gdpy);
+    GList *wins = wnck_screen_get_windows(sh->wnck_screen);
+    for (GList *l = wins; l != NULL; l = l->next) {
+        WnckWindow *w = (WnckWindow *)l->data;
+        if (!w) continue;
+        WnckWindowType wt = wnck_window_get_window_type(w);
+        if (wt == WNCK_WINDOW_DESKTOP || wt == WNCK_WINDOW_DOCK || wt == WNCK_WINDOW_SPLASHSCREEN) continue;
+        if (wnck_window_is_minimized(w) || wnck_window_is_shaded(w)) continue;
+        if (active_ws && !wnck_window_is_on_workspace(w, active_ws) && !wnck_window_is_pinned(w)) continue;
+
+        Window xid = (Window)wnck_window_get_xid(w);
+        if (self_xid && xid == self_xid) continue;
+
+        int wx = 0, wy = 0, ww = 0, wh = 0;
+        wnck_window_get_geometry(w, &wx, &wy, &ww, &wh);
+        if (ww <= 10 || wh <= 10) continue;
+
+        /* 1. Compulsory Fullscreen / Immersive detection (F11 Terminal, Video, Games, Browser) */
+        bool is_fs = wnck_window_is_fullscreen(w) || tb_x11_window_has_fullscreen_atom(xdpy, xid);
+        if (!is_fs && wx <= sh->mon_x + 2 && wy <= sh->mon_y + 2 &&
+            ww >= sh->mon_w - 4 && wh >= sh->mon_h - 4) {
+            is_fs = true;
+        }
+        if (is_fs) {
+            fs_found = true;
+            break;
+        }
+
+        /* 2. Intelligent Auto-Hide overlap detection */
+        if (sh->intelligent_autohide) {
+            if (wy + wh > bar_top + 1 && wy < sh->mon_y + sh->mon_h &&
+                wx < sh->mon_x + sh->mon_w && wx + ww > sh->mon_x) {
+                overlap_found = true;
+            }
+        }
+    }
+    if (gdpy) gdk_x11_display_error_trap_pop_ignored(gdpy);
+
+    int want_strut = (fs_found || sh->intelligent_autohide) ? 0 : h;
+    if (want_strut != sh->last_strut_h) {
+        sh->last_strut_h = want_strut;
+        apply_x11_strut(sh, want_strut);
+    }
+
+    bool popup_open = tb_any_popup_visible(sh);
+
+    if (fs_found) {
+        sh->bar_hidden_fs = true;
+        sh->autohide_revealed = false;
+        tb_set_slide_target(sh, !popup_open);
+        return G_SOURCE_CONTINUE;
+    }
+    sh->bar_hidden_fs = false;
+
+    if (!sh->intelligent_autohide) {
+        sh->bar_hidden_auto = false;
+        sh->autohide_revealed = false;
+        tb_set_slide_target(sh, false);
+        return G_SOURCE_CONTINUE;
+    }
+
+    int px = 0, py = 0;
+    if (gdpy) {
+        GdkSeat *seat = gdk_display_get_default_seat(gdpy);
+        GdkDevice *ptr = seat ? gdk_seat_get_pointer(seat) : NULL;
+        if (ptr) gdk_device_get_position(ptr, NULL, &px, &py);
+    }
+
+    if (popup_open || !overlap_found) {
+        sh->autohide_revealed = false;
+        sh->bar_hidden_auto = false;
+        tb_set_slide_target(sh, false);
+    } else {
+        if (!sh->autohide_revealed && py >= sh->mon_y + sh->mon_h - 3 &&
+            px >= sh->mon_x && px <= sh->mon_x + sh->mon_w) {
+            sh->autohide_revealed = true;
+        } else if (sh->autohide_revealed && py < bar_top - 10) {
+            sh->autohide_revealed = false;
+        }
+        sh->bar_hidden_auto = !sh->autohide_revealed;
+        tb_set_slide_target(sh, sh->bar_hidden_auto);
+    }
+
+    return G_SOURCE_CONTINUE;
+}
+
+static void on_set_autohide_toggled(GtkToggleButton *tb, gpointer data) {
+    HikmahShell *sh = (HikmahShell *)data;
+    sh->intelligent_autohide = gtk_toggle_button_get_active(tb);
+    hikmah_save_config(sh);
+    tb_autohide_watch_cb(sh);
+}
+
+static void on_tb_ctx_autohide(GtkCheckMenuItem *mi, gpointer data) {
+    HikmahShell *sh = (HikmahShell *)data;
+    sh->intelligent_autohide = gtk_check_menu_item_get_active(mi);
+    hikmah_save_config(sh);
+    tb_autohide_watch_cb(sh);
 }
 
 void hikmah_hide_popups_except(HikmahShell *sh, const char *keep) {
@@ -3130,6 +3340,11 @@ void hikmah_open_taskbar_settings(HikmahShell *sh) {
     g_signal_connect(chk_peek, "toggled", G_CALLBACK(on_set_peek_toggled), sh);
     gtk_box_pack_start(GTK_BOX(root), chk_peek, FALSE, FALSE, 0);
 
+    GtkWidget *chk_autohide = gtk_check_button_new_with_label("Intelligent Auto-Hide (slide down when a window overlaps)");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(chk_autohide), sh->intelligent_autohide);
+    g_signal_connect(chk_autohide, "toggled", G_CALLBACK(on_set_autohide_toggled), sh);
+    gtk_box_pack_start(GTK_BOX(root), chk_autohide, FALSE, FALSE, 0);
+
     update_settings_theme_buttons(sh);
     gtk_widget_show_all(win);
 }
@@ -3841,7 +4056,7 @@ int main(int argc, char **argv) {
     (void)build_calendar_flyout; (void)build_toast_window; (void)build_tray_popup;
     (void)on_screen_resized; (void)on_wnck_opened; (void)on_wnck_closed; (void)on_wnck_active;
     (void)on_wnck_win_changed; (void)on_wnck_state_changed; (void)hikmah_rebuild_dock_now;
-    (void)on_dbus_acquired; (void)update_clock_cb; (void)position_taskbar; (void)setup_x11_system_tray_owner;
+    (void)on_dbus_acquired; (void)update_clock_cb; (void)position_taskbar; (void)setup_x11_system_tray_owner; (void)tb_autohide_watch_cb; (void)on_tb_ctx_autohide;
     hikmah_startmenu_init(&sh);
     setup_global_super_key(&sh);
     g_unix_signal_add(SIGUSR1, on_sigusr1, &sh);
@@ -3857,7 +4072,7 @@ int main(int argc, char **argv) {
     (void)setup_global_super_key; (void)on_screen_resized; (void)on_wnck_opened;
     (void)on_wnck_closed; (void)on_wnck_active; (void)on_wnck_win_changed;
     (void)on_wnck_state_changed; (void)hikmah_rebuild_dock_now; (void)on_dbus_acquired;
-    (void)update_clock_cb; (void)position_taskbar; (void)setup_x11_system_tray_owner;
+    (void)update_clock_cb; (void)position_taskbar; (void)setup_x11_system_tray_owner; (void)tb_autohide_watch_cb; (void)on_tb_ctx_autohide;
     (void)on_sigusr2;
     hikmah_cc_init(&sh);
     g_unix_signal_add(SIGUSR1, on_sigusr1, &sh);
@@ -3906,6 +4121,9 @@ int main(int argc, char **argv) {
     update_clock_cb(&sh);
     update_notif_badge(&sh);
     g_timeout_add_seconds(1, update_clock_cb, &sh);
+    (void)on_tb_ctx_autohide;
+    sh.last_strut_h = -1;
+    sh.bar_watch_tid = g_timeout_add(90, tb_autohide_watch_cb, &sh);
 
     g_unix_signal_add(SIGUSR1, on_sigusr1, &sh);
     g_unix_signal_add(SIGUSR2, on_sigusr2, &sh);

@@ -107,6 +107,15 @@ typedef struct {
     int mon_x, mon_y, mon_w, mon_h;
     int bar_h;
     int actual_bar_h;
+    bool intelligent_autohide;
+    bool bar_hidden_fs;
+    bool bar_hidden_auto;
+    bool autohide_revealed;
+    double bar_slide_cur;
+    double bar_slide_target;
+    guint bar_slide_tid;
+    guint bar_watch_tid;
+    int last_strut_h;
     int icon_px;
     bool has_xcomposite;
 
