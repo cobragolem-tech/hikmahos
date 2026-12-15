@@ -3381,6 +3381,11 @@ static void on_tb_ctx_show_desk(GtkWidget *m, gpointer data) {
     on_peek_clicked(NULL, data);
 }
 
+static void on_tb_ctx_taskmgr(GtkWidget *m, gpointer data) {
+    (void)m; (void)data;
+    hikmah_spawn_detached("/usr/bin/hikmah-monitor");
+}
+
 static void on_tb_ctx_markaz(GtkWidget *m, gpointer data) {
     (void)m; (void)data;
     hikmah_spawn_detached(hikmah_terminal_cmd());
@@ -3399,12 +3404,14 @@ static gboolean on_empty_bar_rclick(GtkWidget *w, GdkEventButton *ev, gpointer d
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(m_lck), sh->locked);
     GtkWidget *m_ah  = gtk_check_menu_item_new_with_label("Intelligent Auto-Hide");
     gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(m_ah), sh->intelligent_autohide);
+    GtkWidget *m_tm  = gtk_menu_item_new_with_label("Task Manager");
     GtkWidget *m_mrk = gtk_menu_item_new_with_label(access("/usr/bin/markaz", X_OK) == 0 ? "Open Markaz Terminal" : "Open Terminal");
 
     g_signal_connect(m_set, "activate", G_CALLBACK(on_tb_ctx_settings), sh);
     g_signal_connect(m_dsk, "activate", G_CALLBACK(on_tb_ctx_show_desk), sh);
     g_signal_connect(m_lck, "activate", G_CALLBACK(on_tb_ctx_lock), sh);
     g_signal_connect(m_ah,  "activate", G_CALLBACK(on_tb_ctx_autohide), sh);
+    g_signal_connect(m_tm,  "activate", G_CALLBACK(on_tb_ctx_taskmgr), sh);
     g_signal_connect(m_mrk, "activate", G_CALLBACK(on_tb_ctx_markaz), sh);
 
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), m_set);
@@ -3412,6 +3419,7 @@ static gboolean on_empty_bar_rclick(GtkWidget *w, GdkEventButton *ev, gpointer d
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), m_lck);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), m_ah);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), m_tm);
     gtk_menu_shell_append(GTK_MENU_SHELL(menu), m_mrk);
 
     g_signal_connect(menu, "deactivate", G_CALLBACK(on_generic_menu_deactivate), NULL);
