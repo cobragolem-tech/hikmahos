@@ -29,7 +29,7 @@
 #define DEFAULT_ACCENT       "#3b82f6"
 #define HIKMAH_OS_VER        "2.0 (Zahida)"
 #define HIKMAH_SHELL_VER     "2.8.6"
-#define HIKMAH_SET_VER       "2.1.3"
+#define HIKMAH_SET_VER       "2.1.4"
 
 #define MAX_XFCE_MODS        32
 #define MAX_NAV_ITEMS        64
@@ -97,6 +97,7 @@ typedef struct {
     char custom_color[16];
     bool locked;
     bool enable_hover_peek;
+    bool intelligent_autohide;
     bool dnd_enabled;
     int power_mode;
     bool eye_comfort_on;

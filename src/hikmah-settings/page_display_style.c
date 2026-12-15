@@ -1118,6 +1118,8 @@ GtkWidget *hs_build_themes_page(HikmahSettings *hs) {
 /* ==================== 6. DESKTOP & TASKBAR (HOME SCREEN + SHELL TINT) ==================== */
 static gboolean on_dk_lock(GtkSwitch *s, gboolean st, gpointer d) { (void)s; HikmahSettings *hs = d; hs->locked = st; hs_save_and_enforce(hs); return FALSE; }
 static gboolean on_dk_peek(GtkSwitch *s, gboolean st, gpointer d) { (void)s; HikmahSettings *hs = d; hs->enable_hover_peek = st; hs_save_and_enforce(hs); return FALSE; }
+
+static gboolean on_autohide_switch(GtkSwitch *s, gboolean st, gpointer d) { (void)s; HikmahSettings *hs = d; hs->intelligent_autohide = st; hs_save_and_enforce(hs); return FALSE; }
 static gboolean on_dk_home_ic(GtkSwitch *s, gboolean st, gpointer d) { (void)s; (void)d; hs_spawn_bg(st ? "xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s true 2>/dev/null || true" : "xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-home -n -t bool -s false 2>/dev/null || true"); return FALSE; }
 static gboolean on_dk_trash_ic(GtkSwitch *s, gboolean st, gpointer d){ (void)s; (void)d; hs_spawn_bg(st ? "xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-trash -n -t bool -s true 2>/dev/null || true" : "xfconf-query -c xfce4-desktop -p /desktop-icons/file-icons/show-trash -n -t bool -s false 2>/dev/null || true"); return FALSE; }
 
@@ -1193,6 +1195,7 @@ GtkWidget *hs_build_desktop_page(HikmahSettings *hs) {
     gtk_box_pack_start(GTK_BOX(c1), hs_make_switch_row("Lock taskbar layout", "Prevent accidental drag-reordering of pinned icons", hs->locked, G_CALLBACK(on_dk_lock), hs), FALSE, FALSE, 0);
     hs_add_card_sep(c1);
     gtk_box_pack_start(GTK_BOX(c1), hs_make_switch_row("Peek desktop on hover", "Hover over the bottom-right strip to preview desktop", hs->enable_hover_peek, G_CALLBACK(on_dk_peek), hs), FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(c1), hs_make_switch_row("Intelligent Auto-Hide", "Slide taskbar down only when a window crosses it", hs->intelligent_autohide, G_CALLBACK(on_autohide_switch), hs), FALSE, FALSE, 0);
     hs_add_card_sep(c1);
     GtkWidget *rrow = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_box_pack_start(GTK_BOX(rrow), hs_make_row_text("Start Menu recent apps", "Clear recent launch history"), TRUE, TRUE, 0);

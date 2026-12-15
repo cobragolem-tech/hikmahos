@@ -301,6 +301,7 @@ void hs_load_config(HikmahSettings *hs) {
             else if (strncmp(line, "CUSTOM_COLOR=", 13) == 0 && line[13] == '#') snprintf(hs->custom_color, sizeof(hs->custom_color), "%.15s", line + 13);
             else if (strncmp(line, "LOCKED=", 7) == 0) hs->locked = (atoi(line + 7) != 0);
             else if (strncmp(line, "HOVER_PEEK=", 11) == 0) hs->enable_hover_peek = (atoi(line + 11) != 0);
+            else if (strncmp(line, "INTELLIGENT_AUTOHIDE=", 21) == 0) hs->intelligent_autohide = (atoi(line + 21) != 0);
             else if (strncmp(line, "DND=", 4) == 0) hs->dnd_enabled = (atoi(line + 4) != 0);
             else if (strncmp(line, "POWER_MODE=", 11) == 0) hs->power_mode = atoi(line + 11);
             else if (strncmp(line, "EYE_COMFORT=", 12) == 0) hs->eye_comfort_on = (atoi(line + 12) != 0);
@@ -352,6 +353,7 @@ void hs_save_and_enforce(HikmahSettings *hs) {
         fprintf(f, "CUSTOM_COLOR=%s\n", hs->custom_color);
         fprintf(f, "LOCKED=%d\n", hs->locked ? 1 : 0);
         fprintf(f, "HOVER_PEEK=%d\n", hs->enable_hover_peek ? 1 : 0);
+        fprintf(f, "INTELLIGENT_AUTOHIDE=%d\n", hs->intelligent_autohide ? 1 : 0);
         fprintf(f, "DND=%d\n", hs->dnd_enabled ? 1 : 0);
         fprintf(f, "POWER_MODE=%d\n", hs->power_mode);
         fprintf(f, "EYE_COMFORT=%d\n", hs->eye_comfort_on ? 1 : 0);

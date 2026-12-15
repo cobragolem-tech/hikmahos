@@ -116,6 +116,7 @@ typedef struct {
     guint bar_slide_tid;
     guint bar_watch_tid;
     int last_strut_h;
+    bool bar_shaped_hidden;
     int icon_px;
     bool has_xcomposite;
 
