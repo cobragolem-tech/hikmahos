@@ -1,0 +1,1 @@
+SUBSYSTEM=="video4linux", ACTION=="add", KERNEL=="video[0-9]*", RUN+="/usr/local/bin/hikmah-camera-autodetect --bg"

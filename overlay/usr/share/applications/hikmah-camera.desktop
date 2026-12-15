@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Camera
+GenericName=Webcam Photo & Video Capture
+Comment=Simple Photo & Video Camera with 9-Box Rule of Thirds Grid for Hikmah OS 2.0
+Exec=/usr/bin/hikmah-camera
+Icon=hikmah-camera
+Terminal=false
+Categories=AudioVideo;Video;Photography;Utility;
+Keywords=camera;webcam;photo;video;selfie;record;
+StartupNotify=true

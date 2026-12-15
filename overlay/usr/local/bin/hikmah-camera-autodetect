@@ -1,0 +1,12 @@
+#!/bin/sh
+DEB=$(ls -1 /usr/share/hikmah/offline-debs/hikmah-camera_*.deb 2>/dev/null | tail -n 1)
+[ -n "$DEB" ] || exit 0
+ls /dev/video* >/dev/null 2>&1 || exit 0
+dpkg-query -W -f='${Status}' hikmah-camera 2>/dev/null | grep -q "install ok installed" && exit 0
+if [ "$1" = "--bg" ]; then
+    ( sleep 2; dpkg -i --force-overwrite "$DEB" >/dev/null 2>&1 || true; update-desktop-database /usr/share/applications >/dev/null 2>&1 || true ) >/dev/null 2>&1 &
+else
+    dpkg -i --force-overwrite "$DEB" >/dev/null 2>&1 || true
+    update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
+fi
+exit 0
