@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Clipboard History
+GenericName=Clipboard Manager
+Comment=Windows 11 style Super+V Clipboard History, Image Thumbnails, Pinning & Symbols for Hikmah OS 2.0
+Exec=/usr/bin/hikmah-clipboard
+Icon=hikmah-clipboard
+Terminal=false
+Categories=Utility;System;
+Keywords=clipboard;history;paste;copy;pin;emoji;symbols;
+StartupNotify=false
