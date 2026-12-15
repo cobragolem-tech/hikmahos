@@ -8,3 +8,8 @@
 *.cpio.gz
 *.o
 *.tmp
+rootfs/
+*.qcow2
+*.squashfs
+out/iso/
+out/img/
