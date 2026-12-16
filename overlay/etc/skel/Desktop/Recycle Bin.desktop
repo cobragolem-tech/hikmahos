@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Recycle Bin
+GenericName=Trash
+Comment=Open Deleted Files in Hikmah Files
+Exec=nautilus --new-window trash:///
+Icon=hikmah-trash
+Terminal=false
+StartupNotify=true

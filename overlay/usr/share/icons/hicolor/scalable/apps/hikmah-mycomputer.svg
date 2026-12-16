@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="pcbg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#172338"/>
+      <stop offset="100%" stop-color="#0b101b"/>
+    </linearGradient>
+    <linearGradient id="pcscr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#pcbg)" stroke="#2b4064" stroke-width="3"/>
+  <rect x="20" y="24" width="88" height="58" rx="9" fill="#0f172a" stroke="#64748b" stroke-width="3"/>
+  <rect x="26" y="30" width="76" height="46" rx="5" fill="url(#pcscr)"/>
+  <path d="M44 45 H59 V54 H44 Z M65 45 H84 V54 H65 Z M44 59 H84 V64 H44 Z" fill="rgba(255,255,255,0.88)"/>
+  <rect x="54" y="82" width="20" height="11" rx="2" fill="#475569"/>
+  <rect x="38" y="92" width="52" height="7" rx="3.5" fill="#94a3b8"/>
+</svg>

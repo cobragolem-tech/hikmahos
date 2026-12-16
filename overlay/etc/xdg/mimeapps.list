@@ -34,3 +34,7 @@ image/bmp=hikmah-gallery.desktop;
 video/mp4=hikmah-gallery.desktop;
 video/x-matroska=hikmah-gallery.desktop;
 video/webm=hikmah-gallery.desktop;
+inode/directory=org.gnome.Nautilus.desktop;
+x-scheme-handler/file=org.gnome.Nautilus.desktop;
+x-scheme-handler/trash=org.gnome.Nautilus.desktop;
+x-scheme-handler/computer=org.gnome.Nautilus.desktop;
