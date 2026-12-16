@@ -1,0 +1,15 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Trash
+GenericName=Recycle Bin
+Comment=Trash is empty
+Exec=/usr/local/bin/hikmah-trash-open %U
+Icon=hikmah-trash-empty
+Terminal=false
+StartupNotify=true
+Actions=EmptyTrash;
+
+[Desktop Action EmptyTrash]
+Name=Empty Trash
+Exec=gio trash --empty

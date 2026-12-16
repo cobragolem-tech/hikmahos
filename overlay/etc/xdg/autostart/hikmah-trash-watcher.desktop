@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Hikmah Trash Icon Watcher
+Comment=Automatically switches Desktop Trash icon between Empty and Full
+Exec=/usr/local/bin/hikmah-trash-watcher
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

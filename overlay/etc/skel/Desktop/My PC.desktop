@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=My Hikmah
-GenericName=My Computer
-Comment=Open Drives, Storage & Folders in Hikmah Files
+Name=My PC
+GenericName=This PC
+Comment=Open Drives, Storage & Folders
 Exec=nautilus --new-window computer:///
 Icon=hikmah-mycomputer
 Terminal=false
