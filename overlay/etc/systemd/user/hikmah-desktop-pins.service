@@ -1,0 +1,13 @@
+[Unit]
+Description=Hikmah OS Protected Desktop Pins (My PC & Recycle Bin)
+After=graphical-session.target
+
+[Service]
+Type=simple
+PassEnvironment=DISPLAY XAUTHORITY XDG_RUNTIME_DIR
+ExecStart=/usr/bin/hikmah-desktop-pins
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=default.target

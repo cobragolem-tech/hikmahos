@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hikmah Desktop Pins
+Exec=/bin/sh -c "systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null || true; systemctl --user restart hikmah-desktop-pins.service 2>/dev/null || nohup /usr/bin/hikmah-desktop-pins >/dev/null 2>&1 &"
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
