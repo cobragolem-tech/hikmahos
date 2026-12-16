@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hikmah FileManager Session Init
+Exec=/bin/sh -c "dbus-update-activation-environment --systemd DISPLAY XAUTHORITY 2>/dev/null || true; systemctl --user import-environment DISPLAY XAUTHORITY 2>/dev/null || true; systemctl --user restart hikmah-fm-bridge.service hikmah-nautilus.service hikmah-trash-watcher.service 2>/dev/null || true"
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

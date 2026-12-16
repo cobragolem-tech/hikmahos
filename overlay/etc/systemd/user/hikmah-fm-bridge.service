@@ -1,14 +1,13 @@
 [Unit]
 Description=Hikmah OS XFCE-to-Nautilus FileManager D-Bus Bridge
 After=dbus.service graphical-session.target
-
 [Service]
 Type=simple
+PassEnvironment=DISPLAY XAUTHORITY XDG_RUNTIME_DIR
 ExecStartPre=-/usr/bin/pkill -x thunar
 ExecStartPre=-/usr/bin/pkill -x Thunar
 ExecStart=/usr/local/bin/hikmah-fm-bridge
 Restart=always
 RestartSec=1
-
 [Install]
 WantedBy=default.target
