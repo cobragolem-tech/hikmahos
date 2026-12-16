@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Hikmah Store
+GenericName=App Store
+Comment=Official Native App Store & One-Click Updater for Hikmah OS 2.0 (Zahida)
+Exec=/usr/bin/hikmah-store
+Icon=hikmah-store
+Terminal=false
+Categories=System;PackageManager;Utility;
+Keywords=store;apps;install;update;hikmah;software;
+StartupNotify=true
