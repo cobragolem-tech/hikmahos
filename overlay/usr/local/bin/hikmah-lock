@@ -1,9 +1,22 @@
 #!/bin/sh
 pgrep -u "$(id -u)" -f "hikmah-greeter --lock" >/dev/null 2>&1 && exit 0
+
 WP=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$' | head -n 1 | xargs -r xfconf-query -c xfce4-desktop -p 2>/dev/null || true)
 if [ -n "$WP" ] && [ -r "$WP" ] && [ -d /var/cache/hikmah-greeter ]; then
     cp -f "$WP" /var/cache/hikmah-greeter/current-wallpaper.tmp 2>/dev/null && \
     chmod 644 /var/cache/hikmah-greeter/current-wallpaper.tmp 2>/dev/null && \
     mv -f /var/cache/hikmah-greeter/current-wallpaper.tmp /var/cache/hikmah-greeter/current-wallpaper 2>/dev/null || true
 fi
+
+if [ -d /var/cache/hikmah-greeter/avatars ]; then
+    for AV in "$HOME/.face" "$HOME/.face.icon" "$HOME/.config/hikmah/avatar.png" "$HOME/.config/hikmah/avatar.jpg" "/var/lib/AccountsService/icons/$USER"; do
+        if [ -r "$AV" ] && [ -s "$AV" ]; then
+            cp -f "$AV" "/var/cache/hikmah-greeter/avatars/$USER.tmp" 2>/dev/null && \
+            chmod 644 "/var/cache/hikmah-greeter/avatars/$USER.tmp" 2>/dev/null && \
+            mv -f "/var/cache/hikmah-greeter/avatars/$USER.tmp" "/var/cache/hikmah-greeter/avatars/$USER" 2>/dev/null || true
+            break
+        fi
+    done
+fi
+
 exec /usr/sbin/hikmah-greeter --lock

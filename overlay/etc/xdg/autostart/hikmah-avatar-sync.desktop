@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hikmah Profile Avatar Sync
+Exec=/bin/sh -c 'for AV in "$HOME/.face" "$HOME/.face.icon" "$HOME/.config/hikmah/avatar.png" "$HOME/.config/hikmah/avatar.jpg" "/var/lib/AccountsService/icons/$USER"; do if [ -r "$AV" ] && [ -s "$AV" ] && [ -d /var/cache/hikmah-greeter/avatars ]; then cp -f "$AV" "/var/cache/hikmah-greeter/avatars/$USER" 2>/dev/null; chmod 644 "/var/cache/hikmah-greeter/avatars/$USER" 2>/dev/null; break; fi; done'
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

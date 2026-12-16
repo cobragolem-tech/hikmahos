@@ -570,6 +570,26 @@ static void apply_wallpaper_live(HikmahSettings *hs) {
     hs_save_and_enforce(hs);
 }
 
+static void sync_lock_wallpaper_live(const char *src) {
+    if (!src || !src[0]) {
+        unlink("/var/cache/hikmah-greeter/lock-wallpaper");
+        return;
+    }
+    FILE *in = fopen(src, "rb");
+    if (!in) return;
+    const char *tmp = "/var/cache/hikmah-greeter/lock-wallpaper.tmp";
+    const char *dst = "/var/cache/hikmah-greeter/lock-wallpaper";
+    FILE *out = fopen(tmp, "wb");
+    if (!out) { fclose(in); return; }
+    char buf[16384];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), in)) > 0) fwrite(buf, 1, n, out);
+    fclose(in);
+    fclose(out);
+    chmod(tmp, 0644);
+    rename(tmp, dst);
+}
+
 static void pick_wall_file(HikmahSettings *hs, bool is_lock) {
     GtkWidget *dlg = gtk_file_chooser_dialog_new(
         is_lock ? "Choose Lock Screen Wallpaper" : "Choose Home Screen Wallpaper",
@@ -588,6 +608,7 @@ static void pick_wall_file(HikmahSettings *hs, bool is_lock) {
         if (fn) {
             if (is_lock) {
                 snprintf(hs->lock_wallpaper, sizeof(hs->lock_wallpaper), "%.511s", fn);
+                sync_lock_wallpaper_live(hs->lock_wallpaper);
                 if (hs->wall_lock_lbl) gtk_label_set_text(GTK_LABEL(hs->wall_lock_lbl), hs->lock_wallpaper);
                 hs_save_and_enforce(hs);
             } else {
@@ -607,6 +628,7 @@ static void on_wall_reset_def(GtkWidget *b, gpointer d) {
     HikmahSettings *hs = (HikmahSettings *)d;
     snprintf(hs->wallpaper, sizeof(hs->wallpaper), "%s", DEFAULT_WALLPAPER);
     snprintf(hs->lock_wallpaper, sizeof(hs->lock_wallpaper), "%s", DEFAULT_WALLPAPER);
+    sync_lock_wallpaper_live(NULL);
     hs->wallpaper_style = 5;
     if (hs->wall_lock_lbl) gtk_label_set_text(GTK_LABEL(hs->wall_lock_lbl), hs->lock_wallpaper);
     apply_wallpaper_live(hs);
