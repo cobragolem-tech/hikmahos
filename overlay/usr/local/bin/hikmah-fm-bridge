@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-Hikmah OS 2.0 — XFCE-to-Nautilus FileManager D-Bus Bridge
-Intercepts xfdesktop folder/trash open calls and routes them to Nautilus,
-while transparently forwarding desktop file operations (Rename/Delete/Copy/Properties)
-to Thunar's background service (org.xfce.Thunar) so XFCE desktop stays 100% functional.
+Hikmah OS 2.0 — XFCE-to-Nautilus FileManager D-Bus Bridge (v2)
+- Owns org.xfce.FileManager exclusively (REPLACE only) so Thunar can NEVER steal it back.
+- Handles DisplayFolder, DisplayFolderAndSelect, DisplayTrash, MoveToTrash, Launch & Execute.
+- Dragging any file onto Trash.desktop moves it straight to Trash via `gio trash`.
+- Double-clicking My PC.desktop / Trash.desktop / any Desktop folder opens Nautilus.
+- Forwards Rename/Copy/Move/Delete/Properties cleanly to org.xfce.Thunar.
 """
 import os
 import subprocess
-import sys
 import urllib.parse
 from gi.repository import Gio, GLib
 
@@ -45,6 +46,13 @@ INTROSPECTION_XML = """
     </method>
     <method name="Launch">
       <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="Execute">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="filename" type="s"/>
+      <arg direction="in" name="files" type="as"/>
       <arg direction="in" name="display" type="s"/>
       <arg direction="in" name="startup_id" type="s"/>
     </method>
@@ -133,18 +141,31 @@ INTROSPECTION_XML = """
 </node>
 """
 
-def spawn_nautilus(args, display=""):
+def spawn_cmd(argv, display="", cwd=None):
     env = os.environ.copy()
     if display:
         env["DISPLAY"] = display
     subprocess.Popen(
-        ["/usr/bin/nautilus"] + args,
+        argv,
+        cwd=cwd if (cwd and os.path.isdir(cwd)) else None,
         env=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+
+def spawn_nautilus(args, display=""):
+    spawn_cmd(["/usr/bin/nautilus"] + args, display=display)
+
+def normalize_path(uri_or_path, workdir=""):
+    if not uri_or_path:
+        return ""
+    if uri_or_path.startswith("file://"):
+        return urllib.parse.unquote(uri_or_path[7:])
+    if not os.path.isabs(uri_or_path) and workdir:
+        return os.path.join(workdir, uri_or_path)
+    return uri_or_path
 
 def on_method_call(connection, sender, object_path, interface_name, method_name, parameters, invocation):
     try:
@@ -171,20 +192,60 @@ def on_method_call(connection, sender, object_path, interface_name, method_name,
             return
 
         if method_name == "EmptyTrash":
-            subprocess.Popen(["gio", "trash", "--empty"], stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            spawn_cmd(["gio", "trash", "--empty"])
             invocation.return_value(None)
             return
 
-        if method_name == "QueryTrash":
-            tdir = os.path.expanduser("~/.local/share/Trash/files")
-            full = os.path.isdir(tdir) and any(os.scandir(tdir))
-            invocation.return_value(GLib.Variant("(b)", (full,)))
+        if method_name == "MoveToTrash":
+            filenames, display, _sid = parameters.unpack()
+            if filenames:
+                spawn_cmd(["gio", "trash"] + list(filenames), display=display)
+            invocation.return_value(None)
+            return
+
+        if method_name == "Execute":
+            workdir, filename, files, display, _sid = parameters.unpack()
+            fpath = normalize_path(filename, workdir)
+            base = os.path.basename(fpath)
+
+            if base == "Trash.desktop":
+                if files:
+                    targets = [normalize_path(f, workdir) for f in files if f]
+                    if targets:
+                        spawn_cmd(["gio", "trash"] + targets, display=display)
+                else:
+                    spawn_nautilus(["--new-window", "trash:///"], display)
+                invocation.return_value(None)
+                return
+
+            if base == "My PC.desktop":
+                spawn_nautilus(["--new-window", "computer:///"], display)
+                invocation.return_value(None)
+                return
+
+            if fpath.endswith(".desktop") and os.path.isfile(fpath):
+                targets = [normalize_path(f, workdir) for f in files if f]
+                spawn_cmd(["gio", "launch", fpath] + targets, display=display, cwd=workdir)
+                invocation.return_value(None)
+                return
+
+            res = connection.call_sync(
+                "org.xfce.Thunar",
+                "/org/xfce/FileManager",
+                interface_name,
+                method_name,
+                parameters,
+                None,
+                Gio.DBusCallFlags.NONE,
+                15000,
+                None,
+            )
+            invocation.return_value(res)
             return
 
         if method_name == "Launch":
             uri, display, _sid = parameters.unpack()
-            path = urllib.parse.unquote(uri[7:]) if uri.startswith("file://") else uri
+            path = normalize_path(uri)
             if uri.startswith(("trash://", "computer://")) or os.path.isdir(path):
                 spawn_nautilus(["--new-window", uri], display)
                 invocation.return_value(None)
@@ -194,7 +255,6 @@ def on_method_call(connection, sender, object_path, interface_name, method_name,
             invocation.return_value(None)
             return
 
-        # Forward all desktop management operations (Rename, Delete, Properties, Copy, Move, Create) to org.xfce.Thunar
         res = connection.call_sync(
             "org.xfce.Thunar",
             "/org/xfce/FileManager",
@@ -226,7 +286,7 @@ def main():
     Gio.bus_own_name(
         Gio.BusType.SESSION,
         "org.xfce.FileManager",
-        Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE,
+        Gio.BusNameOwnerFlags.REPLACE,
         on_bus_acquired,
         None,
         None,
