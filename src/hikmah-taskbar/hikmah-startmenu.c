@@ -395,6 +395,7 @@ static gboolean on_sm_app_rclick(GtkWidget *btn, GdkEventButton *ev, gpointer da
     if (!app_id) return FALSE;
 
     GtkWidget *menu = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
 
     GtkWidget *m_open = gtk_menu_item_new_with_label("Open");
     g_object_set_data_full(G_OBJECT(m_open), "app-id",   g_strdup(app_id), g_free);
@@ -995,6 +996,22 @@ static void on_sm_power_action(GtkWidget *w, gpointer data) {
 static void on_sm_power_arrow(GtkWidget *btn, gpointer data) {
     HikmahShell *sh = (HikmahShell *)data;
     GtkWidget *menu = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
+    gtk_style_context_add_class(gtk_widget_get_style_context(menu), "hs-pwr-tight");
+    { static gboolean _pwr_css = FALSE; if (!_pwr_css) {
+        _pwr_css = TRUE;
+        GtkCssProvider *_cp = gtk_css_provider_new();
+        gtk_css_provider_load_from_data(_cp,
+            "menu.hs-pwr-tight { padding: 5px 0; }\n"
+            "menu.hs-pwr-tight > menuitem { padding: 7px 16px 7px 14px; margin: 0; }\n"
+            "menu.hs-pwr-tight > menuitem > box { margin: 0; padding: 0; }\n"
+            "menu.hs-pwr-tight > separator { margin: 4px 12px; }\n", -1, NULL);
+        GdkScreen *_sc = gdk_screen_get_default();
+        if (_sc) gtk_style_context_add_provider_for_screen(_sc, GTK_STYLE_PROVIDER(_cp), GTK_STYLE_PROVIDER_PRIORITY_USER + 40);
+        g_object_unref(_cp);
+    } }
+
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
     const char *items[7][2] = {
         { "Switch user", "logout"   },
         { "Log off",     "logout"   },
