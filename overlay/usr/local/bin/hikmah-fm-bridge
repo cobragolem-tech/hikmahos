@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""
+Hikmah OS 2.0 — XFCE-to-Nautilus FileManager D-Bus Bridge
+Intercepts xfdesktop folder/trash open calls and routes them to Nautilus,
+while transparently forwarding desktop file operations (Rename/Delete/Copy/Properties)
+to Thunar's background service (org.xfce.Thunar) so XFCE desktop stays 100% functional.
+"""
+import os
+import subprocess
+import sys
+import urllib.parse
+from gi.repository import Gio, GLib
+
+INTROSPECTION_XML = """
+<node>
+  <interface name="org.xfce.FileManager">
+    <method name="DisplayChooserDialog">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="open" type="b"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="DisplayApplicationChooserDialog">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="open" type="b"/>
+      <arg direction="in" name="preselect_default_checkbox" type="b"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="DisplayFolder">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="DisplayFolderAndSelect">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="DisplayFileProperties">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="Launch">
+      <arg direction="in" name="uri" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="LaunchFiles">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="filenames" type="as"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="DisplayPreferencesDialog">
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="CopyTo">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="source_filenames" type="as"/>
+      <arg direction="in" name="target_filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="CopyInto">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="source_filenames" type="as"/>
+      <arg direction="in" name="target_filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="MoveInto">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="source_filenames" type="as"/>
+      <arg direction="in" name="target_filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="LinkInto">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="source_filenames" type="as"/>
+      <arg direction="in" name="target_filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="UnlinkFiles">
+      <arg direction="in" name="working_directory" type="s"/>
+      <arg direction="in" name="filenames" type="as"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="CreateFile">
+      <arg direction="in" name="parent_directory" type="s"/>
+      <arg direction="in" name="content_type" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="CreateFileFromTemplate">
+      <arg direction="in" name="parent_directory" type="s"/>
+      <arg direction="in" name="template_uri" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="RenameFile">
+      <arg direction="in" name="filename" type="s"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="Terminate"/>
+  </interface>
+  <interface name="org.xfce.Trash">
+    <method name="DisplayTrash">
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="EmptyTrash">
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="MoveToTrash">
+      <arg direction="in" name="filenames" type="as"/>
+      <arg direction="in" name="display" type="s"/>
+      <arg direction="in" name="startup_id" type="s"/>
+    </method>
+    <method name="QueryTrash">
+      <arg direction="out" name="full" type="b"/>
+    </method>
+    <signal name="TrashChanged"/>
+  </interface>
+</node>
+"""
+
+def spawn_nautilus(args, display=""):
+    env = os.environ.copy()
+    if display:
+        env["DISPLAY"] = display
+    subprocess.Popen(
+        ["/usr/bin/nautilus"] + args,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+def on_method_call(connection, sender, object_path, interface_name, method_name, parameters, invocation):
+    try:
+        if method_name == "DisplayFolder":
+            uri, display, _sid = parameters.unpack()
+            spawn_nautilus(["--new-window", uri or os.path.expanduser("~")], display)
+            invocation.return_value(None)
+            return
+
+        if method_name == "DisplayFolderAndSelect":
+            uri, filename, display, _sid = parameters.unpack()
+            target = uri
+            if filename:
+                base = uri.rstrip("/")
+                target = f"{base}/{urllib.parse.quote(filename)}" if "://" in base else os.path.join(base, filename)
+            spawn_nautilus(["--select", target], display)
+            invocation.return_value(None)
+            return
+
+        if method_name == "DisplayTrash":
+            display, _sid = parameters.unpack()
+            spawn_nautilus(["--new-window", "trash:///"], display)
+            invocation.return_value(None)
+            return
+
+        if method_name == "EmptyTrash":
+            subprocess.Popen(["gio", "trash", "--empty"], stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            invocation.return_value(None)
+            return
+
+        if method_name == "QueryTrash":
+            tdir = os.path.expanduser("~/.local/share/Trash/files")
+            full = os.path.isdir(tdir) and any(os.scandir(tdir))
+            invocation.return_value(GLib.Variant("(b)", (full,)))
+            return
+
+        if method_name == "Launch":
+            uri, display, _sid = parameters.unpack()
+            path = urllib.parse.unquote(uri[7:]) if uri.startswith("file://") else uri
+            if uri.startswith(("trash://", "computer://")) or os.path.isdir(path):
+                spawn_nautilus(["--new-window", uri], display)
+                invocation.return_value(None)
+                return
+
+        if method_name == "Terminate":
+            invocation.return_value(None)
+            return
+
+        # Forward all desktop management operations (Rename, Delete, Properties, Copy, Move, Create) to org.xfce.Thunar
+        res = connection.call_sync(
+            "org.xfce.Thunar",
+            "/org/xfce/FileManager",
+            interface_name,
+            method_name,
+            parameters,
+            None,
+            Gio.DBusCallFlags.NONE,
+            15000,
+            None,
+        )
+        invocation.return_value(res)
+    except Exception as ex:
+        invocation.return_dbus_error("org.xfce.FileManager.Error", str(ex))
+
+def on_bus_acquired(connection, _name):
+    node_info = Gio.DBusNodeInfo.new_for_xml(INTROSPECTION_XML)
+    for iface in node_info.interfaces:
+        connection.register_object(
+            "/org/xfce/FileManager",
+            iface,
+            on_method_call,
+            None,
+            None,
+        )
+
+def main():
+    loop = GLib.MainLoop()
+    Gio.bus_own_name(
+        Gio.BusType.SESSION,
+        "org.xfce.FileManager",
+        Gio.BusNameOwnerFlags.ALLOW_REPLACEMENT | Gio.BusNameOwnerFlags.REPLACE,
+        on_bus_acquired,
+        None,
+        None,
+    )
+    loop.run()
+
+if __name__ == "__main__":
+    main()
