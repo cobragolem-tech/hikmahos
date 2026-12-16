@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <radialGradient id="bgRad" cx="50%" cy="46%" r="72%">
+      <stop offset="0%" stop-color="#112b5c"/>
+      <stop offset="48%" stop-color="#091736"/>
+      <stop offset="100%" stop-color="#040814"/>
+    </radialGradient>
+    <radialGradient id="glowCenter" cx="50%" cy="54%" r="42%">
+      <stop offset="0%" stop-color="#2563eb" stop-opacity="0.52"/>
+      <stop offset="55%" stop-color="#1d4ed8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#040814" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="petal1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60a5fa"/>
+      <stop offset="42%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="petal2" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="48%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#172554"/>
+    </linearGradient>
+    <linearGradient id="petal3" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#1e40af"/>
+      <stop offset="55%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#93c5fd"/>
+    </linearGradient>
+    <linearGradient id="petal4" x1="0.2" y1="0" x2="0.8" y2="1">
+      <stop offset="0%" stop-color="#7dd3fc" stop-opacity="0.92"/>
+      <stop offset="45%" stop-color="#0ea5e9" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="petalDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f295c"/>
+      <stop offset="60%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="softBloom" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="28" flood-color="#020617" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+
+  <rect width="1920" height="1080" fill="url(#bgRad)"/>
+  <ellipse cx="960" cy="580" rx="820" ry="480" fill="url(#glowCenter)"/>
+
+  <g filter="url(#softBloom)">
+    <path d="M 380 860 C 260 560, 440 240, 860 220 C 1180 205, 1340 420, 1180 650 C 1030 865, 650 980, 380 860 Z"
+          fill="url(#petalDark)" opacity="0.88"/>
+    <path d="M 1540 840 C 1660 540, 1470 210, 1040 230 C 740 245, 610 470, 770 700 C 920 915, 1290 960, 1540 840 Z"
+          fill="url(#petal1)" opacity="0.84"/>
+    <path d="M 520 820 C 420 620, 560 360, 910 340 C 1190 325, 1260 560, 1080 730 C 910 890, 660 920, 520 820 Z"
+          fill="url(#petal2)" opacity="0.90"/>
+    <path d="M 1390 800 C 1490 590, 1320 350, 980 370 C 740 385, 690 610, 880 755 C 1060 895, 1270 900, 1390 800 Z"
+          fill="url(#petal3)" opacity="0.86"/>
+    <path d="M 690 770 C 640 590, 790 420, 1030 430 C 1220 440, 1260 620, 1100 755 C 950 880, 750 870, 690 770 Z"
+          fill="url(#petal4)" opacity="0.92"/>
+  </g>
+
+  <radialGradient id="vig" cx="50%" cy="50%" r="70%">
+    <stop offset="55%" stop-color="#000000" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#02050d" stop-opacity="0.52"/>
+  </radialGradient>
+  <rect width="1920" height="1080" fill="url(#vig)"/>
+</svg>

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Hikmah OS Greeter
+Comment=Windows 11 / ChromeOS Style Animated Lock & Login Screen for Hikmah OS 2.0
+Exec=/usr/sbin/hikmah-greeter
+Type=Application
+X-Ubuntu-Gettext-Domain=lightdm

@@ -1,0 +1,14 @@
+#!/bin/sh
+WP=$(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$' | head -n 1 | xargs -r xfconf-query -c xfce4-desktop -p 2>/dev/null || true)
+if [ -n "$WP" ] && [ -r "$WP" ] && [ -w /usr/share/hikmah/wallpapers ]; then
+    EXT="${WP##*.}"
+    cp -f "$WP" "/usr/share/hikmah/wallpapers/hikmah-lock-current.${EXT}" 2>/dev/null || true
+    chmod 644 "/usr/share/hikmah/wallpapers/hikmah-lock-current.${EXT}" 2>/dev/null || true
+fi
+if command -v light-locker-command >/dev/null 2>&1; then
+    exec light-locker-command -l
+elif command -v dm-tool >/dev/null 2>&1; then
+    exec dm-tool lock
+else
+    exec xflock4
+fi
