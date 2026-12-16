@@ -301,7 +301,7 @@ static void ctx_open_fm_here(GtkMenuItem *item, gpointer data) {
     char cwd[512];
     mkz_get_term_cwd(term, cwd, sizeof(cwd));
     gchar *q = g_shell_quote(cwd[0] ? cwd : g_get_home_dir());
-    gchar *cmd = g_strdup_printf("nautilus --new-window %s >/dev/null 2>&1 &", q);
+    gchar *cmd = g_strdup_printf("thunar %s >/dev/null 2>&1 &", q);
     gchar *argv[] = { (gchar *)"/bin/sh", (gchar *)"-c", cmd, NULL };
     g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL);
     g_free(cmd);
