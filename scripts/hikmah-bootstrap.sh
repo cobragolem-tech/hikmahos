@@ -13,7 +13,7 @@ sudo -v
 echo "[1/6] Installing Lean X11 + xfwm4 + xfdesktop4 + Thunar + Core Hardware Settings..."
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-    xorg xserver-xorg-input-libinput x11-xserver-utils dbus-x11 policykit-1-gnome \
+    xorg xserver-xorg-input-libinput x11-xserver-utils dbus-x11 polkitd pkexec lxpolkit \
     lightdm xfwm4 xfdesktop4 xfconf xfce4-settings xfce4-power-manager \
     thunar thunar-archive-plugin thunar-volman gvfs gvfs-backends gvfs-fuse \
     network-manager pipewire pipewire-audio wireplumber \
@@ -58,7 +58,7 @@ export XDG_CURRENT_DESKTOP="Hikmah"
 export XDG_SESSION_DESKTOP="hikmah"
 export GDK_BACKEND="x11"
 
-/usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
+/usr/lib/polkitd pkexec lxpolkit/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
 xfsettingsd --daemon >/dev/null 2>&1 &
 xfce4-power-manager --daemon >/dev/null 2>&1 &
 xfwm4 --compositor=on >/dev/null 2>&1 &
