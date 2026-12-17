@@ -1,0 +1,296 @@
+#!/usr/bin/env python3
+import concurrent.futures
+import gzip
+import hashlib
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+import xml.etree.ElementTree as ET
+
+APPSTREAM_PATHS = [
+    "/var/lib/flatpak/appstream/flathub/x86_64/active/appstream.xml.gz",
+    os.path.expanduser("~/.local/share/flatpak/appstream/flathub/x86_64/active/appstream.xml.gz"),
+]
+CACHE_DIR = os.path.expanduser("~/.cache/hikmah-store")
+INDEX_TSV = os.path.join(CACHE_DIR, "flathub-index.tsv")
+SHOTS_DIR = os.path.join(CACHE_DIR, "shots")
+
+CAT_MAP = {
+    "Network": "Internet", "WebBrowser": "Internet", "Email": "Internet",
+    "InstantMessaging": "Internet", "Chat": "Internet",
+    "AudioVideo": "Media & Graphics", "Audio": "Media & Graphics",
+    "Video": "Media & Graphics", "Graphics": "Media & Graphics",
+    "Photography": "Media & Graphics",
+    "Office": "Productivity", "TextEditor": "Productivity",
+    "Calendar": "Productivity", "Finance": "Productivity",
+    "Education": "Productivity",
+    "Development": "Developer", "IDE": "Developer", "Building": "Developer",
+    "RevisionControl": "Developer", "Science": "Developer",
+    "Game": "Games", "Emulator": "Games",
+    "Utility": "Utilities", "System": "Utilities",
+    "FileTools": "Utilities", "Archiving": "Utilities",
+}
+
+def clean_txt(s):
+    if not s:
+        return ""
+    s = re.sub(r"<[^>]+>", " ", s)
+    s = re.sub(r"[\t\r\n]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+def find_appstream():
+    for p in APPSTREAM_PATHS:
+        if os.path.isfile(p):
+            return p
+    return None
+
+def map_category(cats):
+    for c in cats:
+        if c in CAT_MAP:
+            return CAT_MAP[c]
+    return "Utilities"
+
+def parse_appstream_to_index(force=False):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    as_path = find_appstream()
+    if not as_path:
+        return []
+    if not force and os.path.isfile(INDEX_TSV):
+        if os.path.getmtime(INDEX_TSV) >= os.path.getmtime(as_path) and os.path.getsize(INDEX_TSV) > 2000:
+            rows = []
+            with open(INDEX_TSV, "r", encoding="utf-8", errors="ignore") as f:
+                for ln in f:
+                    parts = ln.rstrip("\n").split("\t")
+                    if len(parts) >= 6:
+                        rows.append(parts)
+            if rows:
+                return rows
+
+    rows = []
+    try:
+        with gzip.open(as_path, "rb") as gz:
+            for _, elem in ET.iterparse(gz, events=("end",)):
+                if elem.tag != "component":
+                    continue
+                if elem.attrib.get("type", "") not in ("desktop", "desktop-application"):
+                    elem.clear()
+                    continue
+                cid = name = summary = ""
+                ver = "Flathub"
+                cats, shots = [], []
+                for ch in elem:
+                    t = ch.tag
+                    if t == "id" and ch.text:
+                        cid = ch.text.strip()
+                        if cid.endswith(".desktop"):
+                            cid = cid[:-8]
+                    elif t == "name" and not ch.attrib.get("{http://www.w3.org/XML/1998/namespace}lang"):
+                        if ch.text:
+                            name = clean_txt(ch.text)
+                    elif t == "summary" and not ch.attrib.get("{http://www.w3.org/XML/1998/namespace}lang"):
+                        if ch.text:
+                            summary = clean_txt(ch.text)
+                    elif t == "categories":
+                        for c in ch:
+                            if c.tag == "category" and c.text:
+                                cats.append(c.text.strip())
+                    elif t == "releases":
+                        for rel in ch:
+                            v = rel.attrib.get("version", "").strip()
+                            if v:
+                                ver = v
+                                break
+                    elif t == "screenshots":
+                        for sh in ch:
+                            best = ""
+                            for im in sh:
+                                if im.tag == "image" and im.text:
+                                    u = im.text.strip()
+                                    if u.startswith("http"):
+                                        if not best or im.attrib.get("type") == "thumbnail":
+                                            best = u
+                            if best and len(shots) < 4:
+                                shots.append(best)
+                if cid and "." in cid and name:
+                    rows.append([cid, name, map_category(cats), summary or "Flathub Linux application", ver, "|".join(shots)])
+                elem.clear()
+    except Exception:
+        return []
+
+    rows.sort(key=lambda r: r[1].lower())
+    tmp = INDEX_TSV + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as out:
+        for r in rows:
+            out.write("\t".join(r[:6]) + "\n")
+    os.replace(tmp, INDEX_TSV)
+    return rows
+
+def cmd_category(cat, offset, limit):
+    rows = parse_appstream_to_index()
+    cl = cat.lower()
+    matched = [r for r in rows if cl == "all" or r[2].lower() == cl]
+    print(f"TOTAL\t{len(matched)}")
+    for r in matched[offset:offset + limit]:
+        print("\t".join(r[:5]))
+
+def cmd_search(query, limit):
+    rows = parse_appstream_to_index()
+    q = query.strip().lower()
+    if not q:
+        print("TOTAL\t0")
+        return
+    scored = []
+    for r in rows:
+        cid, name, cat, summ = r[0].lower(), r[1].lower(), r[2].lower(), r[3].lower()
+        sc = 100 if name == q else 80 if name.startswith(q) else 60 if q in name else 45 if q in cid else 25 if q in summ else 15 if q in cat else 0
+        if sc > 0:
+            scored.append((sc, r))
+    scored.sort(key=lambda x: (-x[0], x[1][1].lower()))
+    print(f"TOTAL\t{len(scored)}")
+    for _, r in scored[:limit]:
+        print("\t".join(r[:5]))
+
+def http_get_json(url, data=None, timeout=6):
+    hdr = {"User-Agent": "HikmahStore/2.1 (Linux; Debian)", "Accept": "application/json"}
+    if data is not None:
+        hdr["Content-Type"] = "application/json; charset=utf-8"
+        req = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"), headers=hdr, method="POST")
+    else:
+        req = urllib.request.Request(url, headers=hdr, method="GET")
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="ignore"))
+
+def download_shot(args):
+    url, dst = args
+    if os.path.isfile(dst) and os.path.getsize(dst) > 1024:
+        return dst
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "HikmahStore/2.1"})
+        with urllib.request.urlopen(req, timeout=7) as resp:
+            blob = resp.read()
+        if len(blob) > 512:
+            tmp = dst + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(blob)
+            os.replace(tmp, dst)
+            return dst
+    except Exception:
+        pass
+    return ""
+
+def cmd_detail(app_id):
+    os.makedirs(SHOTS_DIR, exist_ok=True)
+    desc = ver = lic = ""
+    shot_urls = []
+    try:
+        js = http_get_json(f"https://flathub.org/api/v2/appstream/{app_id}", timeout=6)
+        if isinstance(js, dict):
+            desc = clean_txt(js.get("description") or js.get("summary") or "")
+            lic = clean_txt(js.get("project_license") or "")
+            rels = js.get("releases") or []
+            if rels and isinstance(rels, list) and isinstance(rels[0], dict):
+                ver = clean_txt(rels[0].get("version") or "")
+            for sh in (js.get("screenshots") or [])[:4]:
+                if not isinstance(sh, dict):
+                    continue
+                sizes = sh.get("sizes") or []
+                pick = ""
+                if isinstance(sizes, list):
+                    for sz in sizes:
+                        if isinstance(sz, dict) and sz.get("src"):
+                            w = int(sz.get("width") or 0)
+                            if 480 <= w <= 900:
+                                pick = sz["src"]
+                                break
+                    if not pick and sizes and isinstance(sizes[0], dict):
+                        pick = sizes[0].get("src", "")
+                elif isinstance(sizes, dict):
+                    for k in ("624x351", "752x423", "1248x702"):
+                        if k in sizes:
+                            pick = sizes[k]
+                            break
+                    if not pick and sizes:
+                        pick = next(iter(sizes.values()))
+                if pick and pick.startswith("http"):
+                    shot_urls.append(pick)
+    except Exception:
+        pass
+
+    if not shot_urls:
+        for r in parse_appstream_to_index():
+            if r[0] == app_id and len(r) >= 6 and r[5]:
+                shot_urls = [u for u in r[5].split("|") if u.startswith("http")][:4]
+                break
+
+    safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", app_id)
+    dl_jobs = [(u, os.path.join(SHOTS_DIR, f"{safe_id}_{i}.png")) for i, u in enumerate(shot_urls[:4])]
+    local_shots = []
+    if dl_jobs:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            for p in ex.map(download_shot, dl_jobs):
+                if p:
+                    local_shots.append(p)
+
+    avg_stars, total_ratings, reviews = 0.0, 0, []
+    try:
+        rt = http_get_json(f"https://odrs.gnome.org/1.0/reviews/api/ratings/{app_id}", timeout=5)
+        if not rt or not rt.get("total"):
+            rt = http_get_json(f"https://odrs.gnome.org/1.0/reviews/api/ratings/{app_id}.desktop", timeout=5)
+        if isinstance(rt, dict) and rt.get("total", 0) > 0:
+            total_ratings = int(rt.get("total", 0))
+            weighted = sum(i * int(rt.get(f"star{i}", 0)) for i in range(1, 6))
+            avg_stars = round(weighted / float(total_ratings), 1)
+    except Exception:
+        pass
+
+    try:
+        uhash = hashlib.sha1(f"hikmah-os-{os.getenv('USER', 'user')}".encode()).hexdigest()
+        revs = http_get_json("https://odrs.gnome.org/1.0/reviews/api/fetch", data={
+            "app_id": app_id, "distro": "Debian", "locale": "en_US",
+            "user_hash": uhash, "version": ver or "1.0", "limit": 6,
+            "compat_ids": [f"{app_id}.desktop"]
+        }, timeout=6)
+        if isinstance(revs, list):
+            for rv in revs:
+                if not isinstance(rv, dict):
+                    continue
+                rating = int(rv.get("rating") or 0)
+                stars = max(1, min(5, round(rating / 20.0))) if rating > 0 else 0
+                user = clean_txt(rv.get("user_display") or "Linux User")
+                summ = clean_txt(rv.get("summary") or "")
+                body = clean_txt(rv.get("description") or "")
+                if summ or body:
+                    reviews.append((stars, user, summ, body))
+                if len(reviews) >= 5:
+                    break
+            if total_ratings == 0 and reviews:
+                total_ratings = len(reviews)
+                avg_stars = round(sum(r[0] for r in reviews) / float(len(reviews)), 1)
+    except Exception:
+        pass
+
+    if desc: print(f"DESC\t{desc[:1200]}")
+    if ver:  print(f"VER\t{ver}")
+    if lic:  print(f"LIC\t{lic}")
+    print(f"RATING\t{avg_stars:.1f}\t{total_ratings}")
+    for p in local_shots:
+        print(f"SHOT\t{p}")
+    for st, usr, sm, bd in reviews:
+        print(f"REV\t{st}\t{usr}\t{sm}\t{bd[:320]}")
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        sys.exit(1)
+    c = sys.argv[1]
+    if c == "index":
+        rows = parse_appstream_to_index(force=(len(sys.argv) > 2 and sys.argv[2] == "--force"))
+        print(f"COUNT\t{len(rows)}")
+    elif c == "category" and len(sys.argv) >= 3:
+        cmd_category(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 0, int(sys.argv[4]) if len(sys.argv) > 4 else 36)
+    elif c == "search" and len(sys.argv) >= 3:
+        cmd_search(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 60)
+    elif c == "detail" and len(sys.argv) >= 3:
+        cmd_detail(sys.argv[2])
