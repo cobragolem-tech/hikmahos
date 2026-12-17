@@ -2,65 +2,75 @@
 set -euo pipefail
 export PATH="$PATH:/usr/sbin:/sbin"
 
-# HIKMAH OS 2.0 (ZAHIDA) — ULTRA-LEAN BOOTSTRAP (180MB DEBIAN 13 MINBASE)
-# Zero xfce4-settings, Zero xfce4-panel, Zero xfce4-session, Zero nm-applet, Zero XFCE Apps!
-# Core Stack: X11 + xfwm4 + xfdesktop4 + Thunar + Headless NM/PipeWire + Hikmah Apps
+# HIKMAH OS 2.0 (ZAHIDA) — 180MB DEBIAN 13 MINBASE BOOTSTRAP
+# Core Hardware Settings (Display, Multi-Monitor, Mouse, Keyboard, Accessibility, Power) KEPT!
+# Zero XFCE bloat apps, Zero xfce4-panel, Zero nm-applet, Zero duplicate Start Menu icons!
 
 V2_DIR="$HOME/hikmah-v2"
 STORE_DIR="$HOME/hikmahstore"
 sudo -v
 
-echo "[1/6] Installing ONLY X11 + xfwm4 + xfdesktop4 + Thunar + Headless Backends..."
+echo "[1/6] Installing Lean X11 + xfwm4 + xfdesktop4 + Thunar + Core Hardware Settings..."
 sudo apt-get update -qq
 sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xorg xserver-xorg-input-libinput x11-xserver-utils dbus-x11 policykit-1-gnome \
-    lightdm xfwm4 xfdesktop4 xfconf xsettingsd \
+    lightdm xfwm4 xfdesktop4 xfconf xfce4-settings xfce4-power-manager \
     thunar thunar-archive-plugin thunar-volman gvfs gvfs-backends gvfs-fuse \
     network-manager pipewire pipewire-audio wireplumber \
-    plymouth plymouth-themes grub2-common flatpak fastfetch \
+    plymouth plymouth-themes grub2-common flatpak fastfetch mugshot \
     fonts-dejavu-core fonts-noto-color-emoji tango-icon-theme hicolor-icon-theme \
     git curl ca-certificates python3 libgtk-3-0t64 libvte-2.91-0 liblightdm-gobject-1-0 libpam0g
 
-# Strictly purge ANY XFCE / GNOME GUI bloat so zero duplicate apps or settings ever exist
+# Purge user-facing XFCE/GNOME bloat apps only (never remove xfce4-settings / xfce4-power-manager)
 sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y \
-    desktop-base xfce4-settings xfce4-panel xfce4-session xfce4-appfinder \
-    xfce4-power-manager xfce4-terminal xfce4-clipman xfce4-clipman-plugin \
-    xfce4-notes xfce4-taskmanager xfce4-notifyd network-manager-gnome \
-    pavucontrol mousepad parole ristretto gnome-software xterm 2>/dev/null || true
+    desktop-base xfce4-panel xfce4-session xfce4-appfinder xfce4-terminal \
+    xfce4-clipman xfce4-clipman-plugin xfce4-notes xfce4-taskmanager xfce4-notifyd \
+    network-manager-gnome pavucontrol mousepad parole ristretto gnome-software xterm 2>/dev/null || true
 sudo DEBIAN_FRONTEND=noninteractive apt-get autoremove -y >/dev/null 2>&1 || true
 
 echo "[2/6] Cloning Hikmah OS & Hikmah Store from GitHub..."
 [ -d "$V2_DIR/.git" ]    && git -C "$V2_DIR" pull --rebase --autostash origin main    || git clone https://github.com/cobragolem-tech/hikmahos.git "$V2_DIR"
 [ -d "$STORE_DIR/.git" ] && git -C "$STORE_DIR" pull --rebase --autostash origin main || git clone https://github.com/cobragolem-tech/hikmahstore.git "$STORE_DIR"
 
-echo "[3/6] Installing all native Hikmah OS 2.0 .deb packages..."
+echo "[3/6] Installing all official Hikmah OS 2.0 .deb packages..."
 DEBS=("$STORE_DIR"/deb/*.deb)
 [ -f "${DEBS[0]}" ] && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "${DEBS[@]}"
 
-echo "[4/6] Creating pure Hikmah X11 Session (replaces xfce4-session + xfce4-panel)..."
+echo "[4/6] Configuring Pure Hikmah Session & Hiding Duplicate XFCE Settings from Start Menu..."
+sudo mkdir -p /usr/local/share/applications
+for dfile in \
+    xfce-settings-manager.desktop xfce-ui-settings.desktop xfce-display-settings.desktop \
+    xfce-keyboard-settings.desktop xfce-mouse-settings.desktop xfce4-accessibility-settings.desktop \
+    xfce4-power-manager-settings.desktop xfce-wm-settings.desktop xfce-wmtweaks-settings.desktop \
+    xfce-workspaces-settings.desktop xfce-backdrop-settings.desktop xfce4-mime-settings.desktop \
+    xfce4-color-settings.desktop thunar-settings.desktop thunar-volman-settings.desktop mugshot.desktop; do
+    if [ -f "/usr/share/applications/$dfile" ]; then
+        sudo cp -f "/usr/share/applications/$dfile" "/usr/local/share/applications/$dfile"
+        grep -q '^NoDisplay=' "/usr/local/share/applications/$dfile" \
+            && sudo sed -i 's|^NoDisplay=.*|NoDisplay=true|' "/usr/local/share/applications/$dfile" \
+            || echo 'NoDisplay=true' | sudo tee -a "/usr/local/share/applications/$dfile" >/dev/null
+    fi
+done
+
 sudo tee /usr/local/bin/hikmah-session >/dev/null << 'HSESS'
 #!/bin/sh
 export XDG_CURRENT_DESKTOP="Hikmah"
 export XDG_SESSION_DESKTOP="hikmah"
 export GDK_BACKEND="x11"
 
-# 1. PolicyKit agent + XSettings (Dark theme/icons/fonts without xfce4-settings)
 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 >/dev/null 2>&1 &
-command -v xsettingsd >/dev/null 2>&1 && xsettingsd >/dev/null 2>&1 &
-
-# 2. Pure Window Manager + Desktop Icons/Wallpaper (NO xfce4-panel, NO xfce4-settings)
+xfsettingsd --daemon >/dev/null 2>&1 &
+xfce4-power-manager --daemon >/dev/null 2>&1 &
 xfwm4 --compositor=on >/dev/null 2>&1 &
 xfdesktop >/dev/null 2>&1 &
 sleep 0.3
 
-# 3. Hikmah OS Native Shell (Taskbar, Start Menu, Control Center, Lock, Clipboard)
 command -v hikmah-taskbar >/dev/null 2>&1 && hikmah-taskbar >/dev/null 2>&1 &
 for f in /etc/xdg/autostart/hikmah-*.desktop "$HOME/.config/autostart/"*.desktop; do
     [ -r "$f" ] || continue
     cmd=$(grep -m1 '^Exec=' "$f" | cut -d= -f2-)
     [ -n "$cmd" ] && sh -c "$cmd" >/dev/null 2>&1 &
 done
-
 wait
 HSESS
 sudo chmod 755 /usr/local/bin/hikmah-session
@@ -80,7 +90,7 @@ OV="$V2_DIR/overlay"
 sudo mkdir -p /etc/lightdm/lightdm.conf.d /etc/X11/xorg.conf.d /etc/plymouth /etc/sysctl.d /etc/pam.d \
               /etc/xdg/autostart /etc/xdg/fastfetch /usr/share/hikmah /usr/local/bin \
               /var/cache/hikmah-greeter/avatars /etc/xdg/xfce4/xfconf/xfce-perchannel-xml \
-              /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml /etc/skel/.config/xsettingsd
+              /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml
 sudo chmod 1777 /var/cache/hikmah-greeter /var/cache/hikmah-greeter/avatars
 
 for rel in \
@@ -103,16 +113,7 @@ for b in hikmah-lock hikmah-set-avatar hikmah-flathub-api neofetch; do
 done
 
 sudo sed -i 's|^user-session=.*|user-session=hikmah|' /etc/lightdm/lightdm.conf.d/99-hikmah-greeter.conf 2>/dev/null || true
-
-cat << 'XSET' | sudo tee /etc/skel/.config/xsettingsd/xsettingsd.conf >/dev/null
-Net/ThemeName "Adwaita-dark"
-Net/IconThemeName "Tango"
-Gtk/FontName "Sans 10"
-Gtk/CursorThemeName "Adwaita"
-XSET
-mkdir -p "$HOME/.config/xsettingsd" "$HOME/.config/xfce4"
-cp -f /etc/skel/.config/xsettingsd/xsettingsd.conf "$HOME/.config/xsettingsd/xsettingsd.conf"
-printf 'FileManager=Thunar\nTerminalEmulator=markaz\n' > "$HOME/.config/xfce4/helpers.rc"
+mkdir -p "$HOME/.config/xfce4" && printf 'FileManager=Thunar\nTerminalEmulator=markaz\n' > "$HOME/.config/xfce4/helpers.rc"
 sudo cp -f "$HOME/.config/xfce4/helpers.rc" /etc/skel/.config/xfce4/helpers.rc
 sudo update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/markaz 90 2>/dev/null || true
 sudo update-alternatives --set x-terminal-emulator /usr/bin/markaz 2>/dev/null || true
@@ -160,4 +161,4 @@ PY_BG
     sudo update-grub >/dev/null 2>&1 || true
 fi
 sudo plymouth-set-default-theme -R hikmah-boot >/dev/null 2>&1 || true
-echo "=== HIKMAH OS 2.0 (ZAHIDA) PURE ZERO-BLOAT BASE READY! ==="
+echo "=== HIKMAH OS 2.0 (ZAHIDA) READY! ==="
