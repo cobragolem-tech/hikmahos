@@ -1,0 +1,34 @@
+componentName: hikmah
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 960px,600px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+
+strings:
+    productName:         "Hikmah OS 2.0 (Zahida)"
+    shortProductName:    "Hikmah OS"
+    version:             "2.0"
+    shortVersion:        "2.0"
+    versionedName:       "Hikmah OS 2.0 (Zahida)"
+    shortVersionedName:  "Hikmah OS 2.0"
+    bootloaderEntryName: "Hikmah OS"
+    productUrl:          "https://linux.cobragolem.in/"
+    supportUrl:          "https://github.com/cobragolem-tech/hikmahos"
+    knownIssuesUrl:      "https://github.com/cobragolem-tech/hikmahos/issues"
+
+images:
+    productLogo:         "logo.png"
+    productIcon:         "logo.png"
+    productWelcome:      "welcome.png"
+
+slideshow:               "show.qml"
+slideshowAPI:            2
+
+style:
+    SidebarBackground:        "#111827"
+    SidebarText:              "#cbd5e1"
+    SidebarTextCurrent:       "#ffffff"
+    SidebarBackgroundCurrent: "#0284c7"
