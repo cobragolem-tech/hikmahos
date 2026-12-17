@@ -116,7 +116,7 @@ apt-get update -qq
 apt-get install -y --no-install-recommends \
     systemd-sysv live-boot live-config live-config-systemd sudo locales tzdata \
     initramfs-tools zstd xz-utils firmware-linux-free firmware-iwlwifi firmware-realtek firmware-misc-nonfree \
-    grub-common grub2-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed efibootmgr os-prober \
+    grub-common grub2-common grub-pc-bin grub-efi-amd64-bin efibootmgr os-prober \
     dosfstools e2fsprogs btrfs-progs xfsprogs ntfs-3g parted gdisk mtools squashfs-tools rsync cryptsetup \
     xorg xserver-xorg-video-all xserver-xorg-input-libinput libgl1-mesa-dri x11-xserver-utils \
     xdotool wmctrl dbus-x11 polkitd pkexec \
@@ -320,11 +320,67 @@ ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manag
 systemctl enable lightdm NetworkManager >/dev/null 2>&1 || true
 plymouth-set-default-theme -R hikmah-boot >/dev/null 2>&1 || update-initramfs -u -k all
 
+# NVRAM-safe & SecureBoot-safe GRUB installer wrapper for Calamares
+mkdir -p /usr/local/sbin /etc/default
+cat << "HGRUB_WRAP" > /usr/local/sbin/hikmah-grub-install
+#!/bin/sh
+set -u
+LOG="/tmp/hikmah-grub-install.log"
+mkdir -p /boot/grub 2>/dev/null || true
+
+IS_EFI=0
+for arg in "$@"; do
+    case "$arg" in
+        *x86_64-efi*) IS_EFI=1 ;;
+    esac
+done
+
+SB_FLAG=""
+/usr/sbin/grub-install --help 2>&1 | grep -q -- "--no-uefi-secure-boot" && SB_FLAG="--no-uefi-secure-boot"
+
+if [ "$IS_EFI" -eq 1 ]; then
+    if /usr/sbin/grub-install $SB_FLAG "$@" 2>"$LOG"; then
+        /usr/sbin/grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram $SB_FLAG --force >>"$LOG" 2>&1 || true
+        exit 0
+    fi
+    if /usr/sbin/grub-install $SB_FLAG --no-nvram "$@" >>"$LOG" 2>&1; then
+        /usr/sbin/grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram $SB_FLAG --force >>"$LOG" 2>&1 || true
+        exit 0
+    fi
+    if /usr/sbin/grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram $SB_FLAG --force >>"$LOG" 2>&1; then
+        exit 0
+    fi
+else
+    if /usr/sbin/grub-install "$@" 2>"$LOG"; then
+        exit 0
+    fi
+fi
+
+cat "$LOG" >&2
+exit 1
+HGRUB_WRAP
+chmod 755 /usr/local/sbin/hikmah-grub-install
+
+cat << "HGRUB_DEF" > /etc/default/grub
+GRUB_DEFAULT=0
+GRUB_TIMEOUT=5
+GRUB_DISTRIBUTOR="Hikmah OS"
+GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=0 rd.systemd.show_status=false"
+GRUB_CMDLINE_LINUX=""
+GRUB_GFXMODE="1920x1080x32,1920x1080,1600x900x32,1366x768x32,1280x720x32,auto"
+GRUB_GFXPAYLOAD_LINUX="keep"
+GRUB_THEME="/boot/grub/themes/hikmah-grub/theme.txt"
+HGRUB_DEF
+
 echo "=== HARD VERIFICATION (ALL BUILT STRICTLY FROM GITHUB) ==="
 for req in lightdm Xorg xfwm4 xfdesktop thunar calamares mkfs.fat mkfs.ext4 unsquashfs rsync grub-install efibootmgr hikmah-greeter hikmah-store hikmah-settings markaz; do
     command -v "$req" >/dev/null 2>&1 || [ -x "/usr/sbin/$req" ] || { echo "[FATAL] Missing binary: $req"; exit 1; }
     echo "  [VERIFIED] $req"
 done
+[ -x /usr/local/sbin/hikmah-grub-install ] || { echo "[FATAL] Missing hikmah-grub-install"; exit 1; }
+[ -f /usr/lib/grub/x86_64-efi/modinfo.sh ] || { echo "[FATAL] Missing x86_64-efi GRUB modules"; exit 1; }
+[ -f /usr/lib/grub/i386-pc/modinfo.sh ] || { echo "[FATAL] Missing i386-pc GRUB modules"; exit 1; }
+echo "  [VERIFIED] GRUB UEFI + BIOS modules & hikmah-grub-install"
 echo "=== ALL INSTALLED HIKMAH PACKAGES & BINARIES ==="
 dpkg-query -W -f="  [PKG] \${Package} (\${Version})\n" "hikmah-*" markaz 2>/dev/null || true
 ls -1 /usr/bin/hikmah-* /usr/sbin/hikmah-* /usr/local/bin/hikmah-* 2>/dev/null | sed "s/^/  [BIN] /" || true
@@ -341,7 +397,7 @@ echo "  [OK] Kernel: $(basename "$VMLINUZ") | Initrd: $(basename "$INITRD")"
 
 cp -f "$VMLINUZ" "$STAGE/live/vmlinuz"
 cp -f "$INITRD"  "$STAGE/live/initrd.img"
-mksquashfs "$CHROOT" "$STAGE/live/filesystem.squashfs" -comp zstd -Xcompression-level 15 -e boot
+mksquashfs "$CHROOT" "$STAGE/live/filesystem.squashfs" -comp zstd -Xcompression-level 15
 
 # 7. Pack Hybrid UEFI + BIOS ISO using GRUB assets strictly from CHROOT & GITHUB
 echo "[7/7] Packing hybrid UEFI + BIOS ISO (100% chroot + GitHub GRUB assets)..."
