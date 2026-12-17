@@ -546,6 +546,13 @@ static gboolean prev_auth_cb(gpointer d) {
 void hg_submit_password(GreeterApp *a) {
     if (a->auth_busy || a->unlocking) return;
     const char *pw = gtk_entry_get_text(GTK_ENTRY(a->pass_entry));
+    bool is_live_nopw = (g_lock_mode && access("/etc/sudoers.d/hikmah-live", F_OK) == 0);
+    if (is_live_nopw) {
+        gtk_label_set_text(GTK_LABEL(a->lbl_error), "");
+        if (a->osk_visible) { a->osk_visible = false; gtk_widget_hide(a->osk_box); }
+        a->unlocking = true; a->unlock_fade = 0.0;
+        return;
+    }
     if (!pw || !pw[0]) { a->shake_phase = 0.7; return; }
     a->auth_busy = true; a->last_activity = time(NULL);
     gtk_style_context_remove_class(gtk_widget_get_style_context(a->pass_row), "hg-pass-err");
@@ -760,7 +767,9 @@ int main(int argc, char **argv) {
     app.pass_entry = gtk_entry_new();
     gtk_entry_set_visibility(GTK_ENTRY(app.pass_entry), FALSE);
     gtk_entry_set_invisible_char(GTK_ENTRY(app.pass_entry), 0x2022);
-    gtk_entry_set_placeholder_text(GTK_ENTRY(app.pass_entry), "Password / PIN");
+    gtk_entry_set_placeholder_text(GTK_ENTRY(app.pass_entry),
+        (g_lock_mode && access("/etc/sudoers.d/hikmah-live", F_OK) == 0)
+        ? "Live Mode — Press Enter to unlock" : "Password / PIN");
     hg_add_cls(app.pass_entry, "hg-entry");
     g_signal_connect(app.pass_entry, "activate", G_CALLBACK(on_act), &app);
 

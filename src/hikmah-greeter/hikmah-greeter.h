@@ -18,7 +18,7 @@
 #include <time.h>
 #include <unistd.h>
 
-#define HG_VER              "1.0.6"
+#define HG_VER              "1.0.7"
 #define HG_DEFAULT_WALL     "/usr/share/hikmah/wallpapers/hikmah-lock-default.svg"
 #define HG_MAX_USERS        16
 #define HG_MAX_SESSIONS     16

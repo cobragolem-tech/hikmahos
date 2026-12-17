@@ -1,7 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Hikmah Files Service
-Exec=/usr/bin/nautilus --gapplication-service
-Terminal=false
-NoDisplay=true
-X-GNOME-Autostart-enabled=true

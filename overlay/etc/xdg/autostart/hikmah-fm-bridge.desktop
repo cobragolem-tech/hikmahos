@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Hikmah FileManager Bridge
-Comment=Routes XFCE Desktop folder opens to Nautilus while keeping XFCE desktop intact
-Exec=/usr/local/bin/hikmah-fm-bridge
-Terminal=false
-NoDisplay=true
-X-GNOME-Autostart-enabled=true

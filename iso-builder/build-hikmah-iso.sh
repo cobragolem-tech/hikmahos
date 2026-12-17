@@ -83,12 +83,20 @@ APT_SRC
 
 mkdir -p "$CHROOT/tmp/gh-debs" "$CHROOT/tmp/gh-overlay" "$CHROOT/etc/calamares"
 
-for f in "$GH_STORE"/deb/*.deb; do
-    [ -f "$f" ] || continue
-    pkg=$(dpkg-deb -f "$f" Package 2>/dev/null || true)
-    [ "$pkg" = "hikmah-files" ] || [ "$pkg" = "hikmah-desktop-pins" ] && continue
-    cp -f "$f" "$CHROOT/tmp/gh-debs/"
-done
+python3 - "$GH_STORE/deb" "$CHROOT/tmp/gh-debs" << 'PY_DEDUP'
+import glob, os, shutil, subprocess, sys
+src, dst = sys.argv[1], sys.argv[2]
+best = {}
+for f in sorted(glob.glob(os.path.join(src, "*.deb"))):
+    pkg = subprocess.check_output(["dpkg-deb", "-f", f, "Package"], text=True).strip()
+    ver = subprocess.check_output(["dpkg-deb", "-f", f, "Version"], text=True).strip()
+    if pkg in ("hikmah-files", "hikmah-desktop-pins"):
+        continue
+    if pkg not in best or subprocess.call(["dpkg", "--compare-versions", ver, "gt", best[pkg][0]]) == 0:
+        best[pkg] = (ver, f)
+for pkg, (ver, f) in sorted(best.items()):
+    shutil.copy2(f, os.path.join(dst, os.path.basename(f)))
+PY_DEDUP
 echo "  [GITHUB DEBS STAGED] ($(ls -1 "$CHROOT/tmp/gh-debs/"*.deb 2>/dev/null | wc -l) packages):"
 ls -1 "$CHROOT/tmp/gh-debs/"*.deb 2>/dev/null | sed 's|.*/|    - |'
 
@@ -147,6 +155,10 @@ sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen && locale-gen >/dev/null
 echo "LANG=en_US.UTF-8" > /etc/default/locale
 
 OV="/tmp/gh-overlay"
+rm -f "$OV/etc/fstab" "$OV/etc/apt/sources.list" "$OV/etc/hostname" "$OV/etc/hosts" \
+      "$OV/etc/xdg/autostart/hikmah-fm-bridge.desktop" \
+      "$OV/etc/xdg/autostart/hikmah-nautilus-service.desktop" \
+      "$OV/etc/xdg/autostart/hikmah-trash-watcher.desktop" 2>/dev/null || true
 for sub in etc usr boot; do
     [ -d "$OV/$sub" ] && cp -a "$OV/$sub/." "/$sub/"
 done
@@ -170,6 +182,17 @@ xfce4-power-manager --daemon >/dev/null 2>&1 &
 xfwm4 --compositor=on >/dev/null 2>&1 &
 xfdesktop >/dev/null 2>&1 &
 sleep 0.5
+xfconf-query -c xfwm4 -p /general/workspace_count -n -t int -s 1 2>/dev/null || xfconf-query -c xfwm4 -p /general/workspace_count -s 1 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/tile_on_move -n -t bool -s true 2>/dev/null || xfconf-query -c xfwm4 -p /general/tile_on_move -s true 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/snap_to_border -n -t bool -s true 2>/dev/null || xfconf-query -c xfwm4 -p /general/snap_to_border -s true 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/snap_to_windows -n -t bool -s true 2>/dev/null || xfconf-query -c xfwm4 -p /general/snap_to_windows -s true 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/wrap_workspaces -n -t bool -s false 2>/dev/null || xfconf-query -c xfwm4 -p /general/wrap_workspaces -s false 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/wrap_windows -n -t bool -s false 2>/dev/null || xfconf-query -c xfwm4 -p /general/wrap_windows -s false 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/scroll_workspaces -n -t bool -s false 2>/dev/null || xfconf-query -c xfwm4 -p /general/scroll_workspaces -s false 2>/dev/null || true
+xfconf-query -c xfce4-keyboard-shortcuts -p "/commands/custom/<Super>l" -n -t string -s "/usr/local/bin/hikmah-lock" 2>/dev/null || true
+xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Super>Left" -n -t string -s "tile_left_key" 2>/dev/null || true
+xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Super>Right" -n -t string -s "tile_right_key" 2>/dev/null || true
+xfconf-query -c xfce4-keyboard-shortcuts -p "/xfwm4/custom/<Super>Up" -n -t string -s "maximize_window_key" 2>/dev/null || true
 
 for b in hikmah-taskbar hikmah-dock hikmah-shell hikmah-panel hikmah-bar hikmah-clipboard hikmah-notifyd hikmah-osd; do
     if command -v "$b" >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x "$b" >/dev/null 2>&1; then
@@ -251,7 +274,7 @@ echo "2.0-zahida" > /etc/debian_version
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
 groupadd -f autologin
 useradd -m -s /bin/bash -G sudo,autologin,audio,video,plugdev,netdev -c "Hikmah Live" hikmah
-echo "hikmah:hikmah" | chpasswd
+passwd -d hikmah >/dev/null 2>&1 || true
 echo "hikmah ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/hikmah-live && chmod 440 /etc/sudoers.d/hikmah-live
 
 cat << "LAUTO" > /etc/lightdm/lightdm.conf.d/99-hikmah-live-autologin.conf
@@ -282,6 +305,8 @@ Exec=sh -c "sleep 2 && sudo -E calamares"
 Terminal=false
 X-GNOME-Autostart-enabled=true
 CAL_AUTO
+mkdir -p /home/hikmah/.config/xfce4/xfconf/xfce-perchannel-xml
+cp -f /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/*.xml /home/hikmah/.config/xfce4/xfconf/xfce-perchannel-xml/ 2>/dev/null || true
 chown -R hikmah:hikmah /home/hikmah
 
 echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager

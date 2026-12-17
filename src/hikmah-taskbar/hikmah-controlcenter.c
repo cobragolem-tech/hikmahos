@@ -1500,6 +1500,7 @@ static void on_cc_pwr_exec(GtkWidget *mi, gpointer data) {
 static void on_cc_footer_power_clicked(GtkWidget *btn, gpointer data) {
     HikmahShell *sh = (HikmahShell *)data;
     GtkWidget *menu = gtk_menu_new();
+    gtk_menu_set_reserve_toggle_size(GTK_MENU(menu), FALSE);
     const char *items[7][2] = {
         { "Switch user", "logout"   },
         { "Log off",     "logout"   },
