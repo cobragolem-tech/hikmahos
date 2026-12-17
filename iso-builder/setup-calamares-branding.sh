@@ -57,6 +57,11 @@ echo "[2/3] Writing Calamares settings.conf, branding.desc & Dark QSS..."
 cat << 'SET_YML' > "$CAL_DIR/settings.conf"
 modules-search: [ local ]
 
+instances:
+- id:       hikmah-postinstall
+  module:   shellprocess
+  config:   shellprocess_hikmah-postinstall.conf
+
 sequence:
 - show:
   - welcome
