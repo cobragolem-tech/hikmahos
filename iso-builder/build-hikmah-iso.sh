@@ -244,6 +244,10 @@ for dfile in \
             || echo "NoDisplay=true" >> "/usr/local/share/applications/$dfile"
     fi
 done
+for df in /usr/share/applications/mpv.desktop /usr/share/applications/*startmenu*.desktop /usr/share/applications/*start-menu*.desktop /usr/share/applications/*workspaces*.desktop; do
+    [ -f "$df" ] || continue
+    grep -q "^NoDisplay=" "$df" && sed -i "s|^NoDisplay=.*|NoDisplay=true|" "$df" || echo "NoDisplay=true" >> "$df"
+done
 
 mkdir -p /etc/skel/.config/xfce4
 printf "FileManager=Thunar\nTerminalEmulator=markaz\n" > /etc/skel/.config/xfce4/helpers.rc
@@ -356,7 +360,8 @@ elif [ -n "$TTF_CH" ]; then
     grub-mkfont -s 16 -o "$STAGE/boot/grub/fonts/unicode.pf2" "$TTF_CH"
 fi
 if [ -n "$TTF_CH" ] && [ -d "$STAGE/boot/grub/themes/hikmah-grub" ]; then
-    grub-mkfont -s 18 -o "$STAGE/boot/grub/themes/hikmah-grub/hikmah-18.pf2" "$TTF_CH" 2>/dev/null || true
+    [ -f "$STAGE/boot/grub/themes/hikmah-grub/hikmah-20.pf2" ] || grub-mkfont -s 20 -n "HikmahUI" -o "$STAGE/boot/grub/themes/hikmah-grub/hikmah-20.pf2" "$TTF_CH" 2>/dev/null || true
+    [ -f "$STAGE/boot/grub/themes/hikmah-grub/hikmah-16.pf2" ] || grub-mkfont -s 16 -n "HikmahUI Bold" -o "$STAGE/boot/grub/themes/hikmah-grub/hikmah-16.pf2" "$TTF_CH" 2>/dev/null || true
 fi
 
 cat << 'GRUB_ISO' > "$STAGE/boot/grub/grub.cfg"
@@ -369,14 +374,17 @@ insmod gfxmenu
 insmod png
 insmod font
 
-set gfxmode=1024x768x32,1280x720x32,1920x1080x32,auto
+set gfxmode=1920x1080x32,1920x1080,1600x900x32,1366x768x32,1280x800x32,1280x720x32,auto
 set gfxpayload=keep
 
 if loadfont ($root)/boot/grub/fonts/unicode.pf2; then
     terminal_output gfxterm
 fi
-if [ -f ($root)/boot/grub/themes/hikmah-grub/hikmah-18.pf2 ]; then
-    loadfont ($root)/boot/grub/themes/hikmah-grub/hikmah-18.pf2
+if [ -f ($root)/boot/grub/themes/hikmah-grub/hikmah-20.pf2 ]; then
+    loadfont ($root)/boot/grub/themes/hikmah-grub/hikmah-20.pf2
+fi
+if [ -f ($root)/boot/grub/themes/hikmah-grub/hikmah-16.pf2 ]; then
+    loadfont ($root)/boot/grub/themes/hikmah-grub/hikmah-16.pf2
 fi
 if [ -f ($root)/boot/grub/themes/hikmah-grub/theme.txt ]; then
     set theme=($root)/boot/grub/themes/hikmah-grub/theme.txt

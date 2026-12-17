@@ -1,26 +1,35 @@
+# Hikmah OS 2.0 (Zahida) — Crisp Full-HD Dark Minimal GRUB2 Theme v1.1.0
 title-text: ""
 desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "center"
+desktop-image-v-align: "center"
 desktop-color: "#050914"
+terminal-font: "HikmahUI Regular 20"
+
 + boot_menu {
-    left = 24%
-    top = 33%
-    width = 52%
-    height = 42%
+    left = 26%
+    top = 34%
+    width = 48%
+    height = 38%
+    item_font = "HikmahUI Regular 20"
     item_color = "#cbd5e1"
     selected_item_color = "#ffffff"
-    item_height = 44
-    item_padding = 12
-    item_spacing = 8
+    item_height = 48
+    item_padding = 14
+    item_spacing = 10
     selected_item_pixmap_style = "select_*.png"
     menu_pixmap_style = "menu_*.png"
     scrollbar = false
 }
+
 + label {
     id = "__timeout__"
-    left = 24%
-    top = 79%
-    width = 52%
+    left = 26%
+    top = 77%
+    width = 48%
     align = "center"
+    font = "HikmahUI Bold Regular 16"
     color = "#38bdf8"
     text = "Booting Hikmah OS in %d seconds..."
 }
