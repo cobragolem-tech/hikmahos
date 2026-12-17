@@ -850,6 +850,16 @@ static void scan_xfce_modules(HikmahSettings *hs) {
             strcasestr(de->d_name, "panel") != NULL ||
             strcasestr(de->d_name, "settings-manager") != NULL ||
             strcasestr(de->d_name, "about") != NULL ||
+            strcasestr(de->d_name, "clipman") != NULL ||
+            strcasestr(de->d_name, "color") != NULL ||
+            strcasestr(de->d_name, "backdrop") != NULL ||
+            strcasestr(de->d_name, "xfdesktop") != NULL ||
+            strcasestr(de->d_name, "volman") != NULL ||
+            strcasestr(de->d_name, "session") != NULL ||
+            strcasestr(de->d_name, "mousepad") != NULL ||
+            strcasestr(de->d_name, "thunar") != NULL ||
+            strcasestr(de->d_name, "workspace") != NULL ||
+            strcasestr(de->d_name, "xfce4-terminal") != NULL ||
             strcasestr(de->d_name, "settings-editor") != NULL ||
             strcasestr(de->d_name, "notifyd") != NULL ||
             strcasestr(de->d_name, "pavucontrol") != NULL ||

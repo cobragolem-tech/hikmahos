@@ -1,0 +1,15 @@
+{
+  "logo": {
+    "type": "file",
+    "source": "/usr/share/hikmah/ascii-logo.txt",
+    "color": { "1": "cyan", "2": "blue" },
+    "padding": { "top": 1, "left": 2, "right": 3 }
+  },
+  "modules": [
+    "title", "separator",
+    { "type": "os", "key": "OS", "format": "Hikmah OS 2.0 (Zahida) {arch}" },
+    "host", "kernel", "uptime", "packages", "shell",
+    { "type": "de", "key": "DE", "format": "Hikmah Desktop (XFCE)" },
+    "wm", "terminal", "cpu", "gpu", "memory", "disk", "break", "colors"
+  ]
+}

@@ -1,0 +1,26 @@
+title-text: ""
+desktop-image: "background.png"
+desktop-color: "#050914"
++ boot_menu {
+    left = 24%
+    top = 33%
+    width = 52%
+    height = 42%
+    item_color = "#cbd5e1"
+    selected_item_color = "#ffffff"
+    item_height = 44
+    item_padding = 12
+    item_spacing = 8
+    selected_item_pixmap_style = "select_*.png"
+    menu_pixmap_style = "menu_*.png"
+    scrollbar = false
+}
++ label {
+    id = "__timeout__"
+    left = 24%
+    top = 79%
+    width = 52%
+    align = "center"
+    color = "#38bdf8"
+    text = "Booting Hikmah OS in %d seconds..."
+}
