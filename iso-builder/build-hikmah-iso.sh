@@ -116,7 +116,8 @@ apt-get update -qq
 apt-get install -y --no-install-recommends \
     systemd-sysv live-boot live-config live-config-systemd sudo locales tzdata \
     initramfs-tools zstd xz-utils firmware-linux-free firmware-iwlwifi firmware-realtek firmware-misc-nonfree \
-    grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed efibootmgr os-prober \
+    grub-common grub2-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed efibootmgr os-prober \
+    dosfstools e2fsprogs btrfs-progs xfsprogs ntfs-3g parted gdisk mtools squashfs-tools rsync cryptsetup \
     xorg xserver-xorg-video-all xserver-xorg-input-libinput libgl1-mesa-dri x11-xserver-utils \
     xdotool wmctrl dbus-x11 polkitd pkexec \
     lightdm xfwm4 xfdesktop4 xfconf xfce4-settings xfce4-power-manager \
@@ -294,7 +295,7 @@ cat << "INST_D" > /home/hikmah/Desktop/install-hikmah.desktop
 Type=Application
 Name=Install Hikmah OS 2.0
 Comment=Install Hikmah OS 2.0 (Zahida) to Disk
-Exec=sudo -E calamares
+Exec=sh -c "if [ ! -e /run/live/medium/live/filesystem.squashfs ] && [ -e /lib/live/mount/medium/live/filesystem.squashfs ]; then sudo mkdir -p /run/live/medium/live && sudo ln -sf /lib/live/mount/medium/live/filesystem.squashfs /run/live/medium/live/filesystem.squashfs; fi; sudo -E calamares"
 Icon=/etc/calamares/branding/hikmah/logo.png
 Terminal=false
 Categories=System;
@@ -320,7 +321,7 @@ systemctl enable lightdm NetworkManager >/dev/null 2>&1 || true
 plymouth-set-default-theme -R hikmah-boot >/dev/null 2>&1 || update-initramfs -u -k all
 
 echo "=== HARD VERIFICATION (ALL BUILT STRICTLY FROM GITHUB) ==="
-for req in lightdm Xorg xfwm4 xfdesktop thunar calamares hikmah-greeter hikmah-store hikmah-settings markaz; do
+for req in lightdm Xorg xfwm4 xfdesktop thunar calamares mkfs.fat mkfs.ext4 unsquashfs rsync grub-install efibootmgr hikmah-greeter hikmah-store hikmah-settings markaz; do
     command -v "$req" >/dev/null 2>&1 || [ -x "/usr/sbin/$req" ] || { echo "[FATAL] Missing binary: $req"; exit 1; }
     echo "  [VERIFIED] $req"
 done
