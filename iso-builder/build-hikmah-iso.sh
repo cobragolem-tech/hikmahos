@@ -2,7 +2,12 @@
 set -euo pipefail
 export PATH="$PATH:/usr/sbin:/sbin"
 
-# HIKMAH OS 2.0 (ZAHIDA) — 180MB PURE DEBOOTSTRAP HYBRID ISO BUILDER (FIXED)
+# HIKMAH OS 2.0 (ZAHIDA) — 180MB PURE DEBOOTSTRAP HYBRID ISO BUILDER (v2)
+# 1) Graphical Hikmah GRUB2 Dark Theme on Live ISO (NO 'deb13u4' text screen)
+# 2) Live ISO auto-logs straight into Live Desktop (NO login screen before install)
+# 3) Purges lightdm-gtk-greeter & locks hikmah-greeter for installed OS
+# 4) Pulls & installs ALL GitHub Hikmah apps + full overlay tree
+
 USE_STOCK=0
 [ "${1:-}" = "--stock-kernel" ] && USE_STOCK=1
 
@@ -32,14 +37,27 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=================================================================="
-echo "  HIKMAH OS 2.0 (ZAHIDA) — PURE 180MB DEBOOTSTRAP ISO BUILDER"
+echo "  HIKMAH OS 2.0 (ZAHIDA) — PURE 180MB DEBOOTSTRAP ISO BUILDER v2"
 echo "=================================================================="
 
-echo "[1/7] Installing ISO builder host tools..."
+echo "[1/7] Checking host tools & pulling latest GitHub repos (hikmahos + hikmahstore)..."
 apt-get update -qq
 DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     debootstrap squashfs-tools xorriso mtools dosfstools curl git python3 \
-    grub-pc-bin grub-efi-amd64-bin grub-common >/dev/null
+    grub-pc-bin grub-efi-amd64-bin grub-common fonts-dejavu-core >/dev/null
+
+if [ -d "$V2_DIR/.git" ]; then
+    sudo -u "$REAL_USER" git -C "$V2_DIR" pull --rebase --autostash origin main >/dev/null 2>&1 || true
+else
+    sudo -u "$REAL_USER" git clone https://github.com/cobragolem-tech/hikmahos.git "$V2_DIR"
+fi
+if [ -d "$STORE_DIR/.git" ]; then
+    sudo -u "$REAL_USER" git -C "$STORE_DIR" pull --rebase --autostash origin main >/dev/null 2>&1 || true
+else
+    sudo -u "$REAL_USER" git clone https://github.com/cobragolem-tech/hikmahstore.git "$STORE_DIR"
+fi
+echo "  [OK] hikmahos    : $(sudo -u "$REAL_USER" git -C "$V2_DIR" log -1 --oneline)"
+echo "  [OK] hikmahstore : $(sudo -u "$REAL_USER" git -C "$STORE_DIR" log -1 --oneline)"
 
 mkdir -p "$KERN_DIR" "$OUT_DIR"
 KERN_DEB=$(ls -1 "$KERN_DIR"/linux-image-*-hikmah-zahida_*.deb 2>/dev/null | head -n 1 || true)
@@ -53,22 +71,21 @@ if [ "$USE_STOCK" -eq 0 ] && [ -z "$KERN_DEB" ]; then
         KERN_DEB="$KF"
         echo "  [OK] Downloaded $(basename "$KERN_DEB")!"
     else
-        echo "[ERROR] Custom kernel release 'kernel-v2.0-zahida' nahi mila!"
-        exit 1
+        echo "[ERROR] Custom kernel release 'kernel-v2.0-zahida' nahi mila!"; exit 1
     fi
 elif [ "$USE_STOCK" -eq 1 ]; then
-    echo "[2/7] Using stock Debian 13 kernel (--stock-kernel test mode)..."
+    echo "[2/7] Using stock Debian 13 kernel (--stock-kernel mode)..."
 else
     echo "[2/7] Using cached custom kernel: $(basename "$KERN_DEB")"
 fi
 
-echo "[3/7] Running debootstrap --variant=minbase trixie on /var/tmp (~180MB pure base)..."
+echo "[3/7] Running debootstrap --variant=minbase trixie (~180MB pure base)..."
 cleanup
 rm -rf "$WORK" /tmp/hikmah-iso-build
-mkdir -p "$CHROOT" "$STAGE/live" "$STAGE/boot/grub" "$STAGE/EFI/BOOT"
+mkdir -p "$CHROOT" "$STAGE/live" "$STAGE/boot/grub/fonts" "$STAGE/boot/grub/themes" "$STAGE/EFI/BOOT"
 debootstrap --arch=amd64 --variant=minbase trixie "$CHROOT" http://deb.debian.org/debian
 
-echo "[4/7] Mounting chroot & staging Hikmah OS 2.0 packages + overlays..."
+echo "[4/7] Staging ALL GitHub Hikmah .deb apps, full overlay tree & Calamares..."
 for mp in dev dev/pts proc sys; do mount --bind "/$mp" "$CHROOT/$mp"; done
 cp -f /etc/resolv.conf "$CHROOT/etc/resolv.conf"
 
@@ -80,11 +97,20 @@ APT_SRC
 
 mkdir -p "$CHROOT/tmp/hikmah-debs" "$CHROOT/tmp/hikmah-overlay" "$CHROOT/etc/calamares"
 cp -f "$STORE_DIR"/deb/*.deb "$CHROOT/tmp/hikmah-debs/" 2>/dev/null || true
+for f in "$V2_DIR"/out/debs/*.deb; do
+    [ -f "$f" ] || continue
+    pkg=$(dpkg-deb -f "$f" Package 2>/dev/null || true)
+    [ "$pkg" = "hikmah-files" ] || [ "$pkg" = "hikmah-desktop-pins" ] && continue
+    cp -f "$f" "$CHROOT/tmp/hikmah-debs/" 2>/dev/null || true
+done
+echo "  [INFO] Staged Hikmah .deb packages ($(ls -1 "$CHROOT/tmp/hikmah-debs/"*.deb 2>/dev/null | wc -l)):"
+ls -1 "$CHROOT/tmp/hikmah-debs/"*.deb 2>/dev/null | sed 's|.*/|    - |'
+
 [ -n "$KERN_DEB" ] && cp -f "$KERN_DEB" "$CHROOT/tmp/hikmah-kernel.deb"
 cp -a "$V2_DIR/overlay/." "$CHROOT/tmp/hikmah-overlay/" 2>/dev/null || true
 cp -a "$CAL_SRC/." "$CHROOT/etc/calamares/"
 
-echo "[5/7] Building Hikmah OS 2.0 (Zahida) inside chroot (3-5 min)..."
+echo "[5/7] Installing Hikmah OS 2.0 stack + ALL Hikmah apps inside chroot..."
 chroot "$CHROOT" /bin/bash -euxo pipefail -c '
 export DEBIAN_FRONTEND=noninteractive
 export PATH="/usr/sbin:/usr/bin:/sbin:/bin"
@@ -92,80 +118,64 @@ echo "hikmah-os" > /etc/hostname
 
 apt-get update -qq
 
-# Lean X11 + xfwm4 + xfdesktop4 + Thunar + Core Hardware Settings (NO XFCE panel/apps)
 apt-get install -y --no-install-recommends \
     systemd-sysv live-boot live-config live-config-systemd sudo locales tzdata \
     initramfs-tools zstd xz-utils firmware-linux-free firmware-iwlwifi firmware-realtek firmware-misc-nonfree \
     grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed efibootmgr os-prober \
-    xorg xserver-xorg-input-libinput x11-xserver-utils dbus-x11 polkitd pkexec \
+    xorg xserver-xorg-input-libinput x11-xserver-utils xdotool wmctrl dbus-x11 polkitd pkexec \
     lightdm xfwm4 xfdesktop4 xfconf xfce4-settings xfce4-power-manager \
     thunar thunar-archive-plugin thunar-volman gvfs gvfs-backends gvfs-fuse \
-    network-manager pipewire pipewire-audio wireplumber \
+    network-manager pipewire pipewire-audio wireplumber pulseaudio-utils \
     plymouth plymouth-themes flatpak fastfetch mugshot \
     fonts-dejavu-core fonts-noto-color-emoji tango-icon-theme hicolor-icon-theme \
-    git curl ca-certificates python3 libgtk-3-0t64 libvte-2.91-0 liblightdm-gobject-1-0 libpam0g
+    git curl ca-certificates python3 libgtk-3-0t64 libvte-2.91-0 liblightdm-gobject-1-0 libpam0g \
+    libwnck-3-0 libnotify4 libayatana-appindicator3-1 libsoup-3.0-0 libjson-glib-1.0-0 \
+    tesseract-ocr gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 
-# Install available lightweight Polkit GUI agent in Debian 13 (replaces dropped policykit-1-gnome)
 for pk in lxpolkit mate-polkit xfce-polkit; do
     if apt-cache show "$pk" >/dev/null 2>&1; then
         apt-get install -y --no-install-recommends "$pk" && break
     fi
 done
 
-# Calamares Live Installer (auto-purged after OS installation)
 apt-get install -y calamares
 
-# Custom Hikmah Kernel (-hikmah-zahida) OR Stock Kernel
 if [ -f /tmp/hikmah-kernel.deb ]; then
     apt-get install -y /tmp/hikmah-kernel.deb
 else
     apt-get install -y --no-install-recommends linux-image-amd64
 fi
 
-# Install ALL native Hikmah OS .deb packages (Taskbar, Settings, Store, Greeter, Markaz, Boot, GRUB Theme)
+# Install ALL GitHub Hikmah OS .deb packages
 if ls /tmp/hikmah-debs/*.deb >/dev/null 2>&1; then
-    apt-get install -y /tmp/hikmah-debs/*.deb
+    apt-get install -y --allow-downgrades /tmp/hikmah-debs/*.deb
 fi
 
-# Purge any stray XFCE/Debian bloat apps
-apt-get purge -y desktop-base xfce4-panel xfce4-session xfce4-terminal xfce4-appfinder \
-    mousepad parole ristretto xterm gnome-software network-manager-gnome 2>/dev/null || true
+# Purge default lightdm-gtk-greeter + stray XFCE/Debian bloat (hikmah-greeter becomes the ONLY greeter!)
+apt-get purge -y lightdm-gtk-greeter desktop-base xfce4-panel xfce4-session xfce4-terminal \
+    xfce4-appfinder mousepad parole ristretto xterm gnome-software network-manager-gnome 2>/dev/null || true
 apt-get autoremove -y >/dev/null 2>&1 || true
 
 sed -i "s/^# *en_US.UTF-8/en_US.UTF-8/" /etc/locale.gen && locale-gen >/dev/null
 echo "LANG=en_US.UTF-8" > /etc/default/locale
 
+# Copy FULL GitHub overlay tree (themes, icons, wallpapers, autostart, systemd units, scripts)
 OV="/tmp/hikmah-overlay"
-mkdir -p /etc/lightdm/lightdm.conf.d /etc/X11/xorg.conf.d /etc/plymouth /etc/sysctl.d /etc/pam.d \
-         /etc/xdg/autostart /etc/xdg/fastfetch /usr/share/hikmah /usr/local/bin \
-         /var/cache/hikmah-greeter/avatars /etc/xdg/xfce4/xfconf/xfce-perchannel-xml \
-         /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml /usr/share/xsessions /usr/local/share/applications
+for sub in etc usr boot; do
+    [ -d "$OV/$sub" ] && cp -a "$OV/$sub/." "/$sub/"
+done
+mkdir -p /etc/lightdm/lightdm.conf.d /var/cache/hikmah-greeter/avatars /usr/share/xsessions /usr/local/share/applications
 chmod 1777 /var/cache/hikmah-greeter /var/cache/hikmah-greeter/avatars
+chmod 755 /usr/local/bin/* 2>/dev/null || true
 
-for rel in \
-    etc/lightdm/lightdm.conf.d/99-hikmah-greeter.conf \
-    etc/X11/xorg.conf.d/40-hikmah-touchpad.conf \
-    etc/plymouth/plymouthd.conf \
-    etc/sysctl.d/20-hikmah-quiet-boot.conf \
-    etc/pam.d/hikmah-lock \
-    etc/xdg/autostart/hikmah-avatar-sync.desktop \
-    etc/xdg/fastfetch/config.jsonc \
-    usr/share/hikmah/ascii-logo.txt; do
-    [ -f "$OV/$rel" ] && cp -f "$OV/$rel" "/$rel"
-done
-[ -f "$OV/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" ] && {
-    cp -f "$OV/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/
-    cp -f "$OV/etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-desktop.xml" /etc/skel/.config/xfce4/xfconf/xfce-perchannel-xml/
-}
-for b in hikmah-lock hikmah-set-avatar hikmah-flathub-api neofetch; do
-    [ -f "$OV/usr/local/bin/$b" ] && cp -f "$OV/usr/local/bin/$b" "/usr/local/bin/$b" && chmod 755 "/usr/local/bin/$b"
-done
-
+# Pure Hikmah X11 Session (launches xfwm4, xfdesktop, core daemons & ALL Hikmah Taskbar/Shell apps)
 cat << "HSESS" > /usr/local/bin/hikmah-session
 #!/bin/sh
 export XDG_CURRENT_DESKTOP="Hikmah"
 export XDG_SESSION_DESKTOP="hikmah"
 export GDK_BACKEND="x11"
+
+systemctl --user import-environment DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP >/dev/null 2>&1 || true
 
 for ag in /usr/bin/lxpolkit /usr/libexec/polkit-mate-authentication-agent-1 /usr/lib/x86_64-linux-gnu/polkit-mate/polkit-mate-authentication-agent-1 /usr/lib/xfce-polkit/xfce-polkit; do
     [ -x "$ag" ] && "$ag" >/dev/null 2>&1 &
@@ -174,15 +184,23 @@ xfsettingsd --daemon >/dev/null 2>&1 &
 xfce4-power-manager --daemon >/dev/null 2>&1 &
 xfwm4 --compositor=on >/dev/null 2>&1 &
 xfdesktop >/dev/null 2>&1 &
-sleep 0.3
+sleep 0.4
 
-command -v hikmah-taskbar >/dev/null 2>&1 && hikmah-taskbar >/dev/null 2>&1 &
+for b in hikmah-taskbar hikmah-shell hikmah-panel hikmah-clipboard hikmah-notifyd; do
+    if command -v "$b" >/dev/null 2>&1 && ! pgrep -u "$(id -u)" -x "$b" >/dev/null 2>&1; then
+        "$b" >/dev/null 2>&1 &
+    fi
+done
+
 for f in /etc/xdg/autostart/hikmah-*.desktop "$HOME/.config/autostart/"*.desktop; do
     [ -r "$f" ] || continue
     cmd=$(grep -m1 "^Exec=" "$f" | cut -d= -f2-)
     [ -n "$cmd" ] && sh -c "$cmd" >/dev/null 2>&1 &
 done
-wait
+
+while pgrep -u "$(id -u)" -x xfwm4 >/dev/null 2>&1; do
+    sleep 2
+done
 HSESS
 chmod 755 /usr/local/bin/hikmah-session
 
@@ -195,7 +213,18 @@ Exec=/usr/local/bin/hikmah-session
 Type=Application
 DesktopNames=Hikmah
 XDESK
-sed -i "s|^user-session=.*|user-session=hikmah|" /etc/lightdm/lightdm.conf.d/99-hikmah-greeter.conf 2>/dev/null || true
+
+# Enforce hikmah-greeter explicitly for installed OS (never lightdm-gtk-greeter)
+cat << "LDM_GR" > /etc/lightdm/lightdm.conf.d/50-hikmah-greeter.conf
+[Seat:*]
+greeter-session=hikmah-greeter
+user-session=hikmah
+allow-guest=false
+greeter-hide-users=false
+LDM_GR
+
+# Remove live-config lightdm hook so it CANNOT break autologin or greeter!
+rm -f /lib/live/config/*lightdm* /usr/lib/live/config/*lightdm* 2>/dev/null || true
 
 for dfile in \
     xfce-settings-manager.desktop xfce-ui-settings.desktop xfce-display-settings.desktop \
@@ -211,6 +240,7 @@ for dfile in \
     fi
 done
 
+mkdir -p /etc/skel/.config/xfce4
 printf "FileManager=Thunar\nTerminalEmulator=markaz\n" > /etc/skel/.config/xfce4/helpers.rc
 update-alternatives --install /usr/bin/x-terminal-emulator x-terminal-emulator /usr/bin/markaz 90 2>/dev/null || true
 update-alternatives --set x-terminal-emulator /usr/bin/markaz 2>/dev/null || true
@@ -235,10 +265,13 @@ LSB
 printf "Hikmah OS 2.0 (Zahida) \\n \\l\n\n" > /etc/issue
 echo "2.0-zahida" > /etc/debian_version
 
+# Live User (hikmah/hikmah) + autologin group -> Live ISO boots STRAIGHT to Desktop!
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo 2>/dev/null || true
-useradd -m -s /bin/bash -G sudo,audio,video,plugdev,netdev -c "Hikmah Live" hikmah
+groupadd -f autologin
+useradd -m -s /bin/bash -G sudo,autologin,audio,video,plugdev,netdev -c "Hikmah Live" hikmah
 echo "hikmah:hikmah" | chpasswd
 echo "hikmah ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/hikmah-live && chmod 440 /etc/sudoers.d/hikmah-live
+
 cat << "LAUTO" > /etc/lightdm/lightdm.conf.d/99-hikmah-live-autologin.conf
 [Seat:*]
 autologin-user=hikmah
@@ -263,10 +296,9 @@ chown -R hikmah:hikmah /home/hikmah
 systemctl enable lightdm NetworkManager >/dev/null 2>&1 || true
 plymouth-set-default-theme -R hikmah-boot >/dev/null 2>&1 || update-initramfs -u -k all
 
-echo "=== CHROOT VERIFICATION SUMMARY ==="
+echo "=== INSTALLED HIKMAH OS PACKAGES IN ISO ==="
 ls -1 /boot/vmlinuz-* /boot/initrd.img-*
-dpkg-query -W -f="  [INSTALLED] \${Package} (\${Version})\n" \
-    hikmah-store hikmah-settings hikmah-greeter hikmah-plymouth hikmah-grub-theme markaz thunar xfwm4 2>/dev/null || true
+dpkg-query -W -f="  [OK] \${Package} (\${Version})\n" "hikmah-*" markaz thunar xfwm4 2>/dev/null || true
 rm -rf /tmp/hikmah-debs /tmp/hikmah-overlay /tmp/hikmah-kernel.deb /var/cache/apt/archives/*.deb /var/lib/apt/lists/*
 '
 
@@ -274,63 +306,76 @@ echo "[6/7] Verifying kernel & compressing filesystem.squashfs (zstd)..."
 cleanup
 VMLINUZ=$(ls -1 "$CHROOT"/boot/vmlinuz-* 2>/dev/null | sort -V | tail -n 1 || true)
 INITRD=$(ls -1 "$CHROOT"/boot/initrd.img-* 2>/dev/null | sort -V | tail -n 1 || true)
-[ -f "$VMLINUZ" ] && [ -f "$INITRD" ] || { echo "[FATAL] Kernel ya initrd missing hai! ISO build aborted."; exit 1; }
+[ -f "$VMLINUZ" ] && [ -f "$INITRD" ] || { echo "[FATAL] Kernel ya initrd missing! Aborted."; exit 1; }
 echo "  [OK] Kernel: $(basename "$VMLINUZ") | Initrd: $(basename "$INITRD")"
 
 cp -f "$VMLINUZ" "$STAGE/live/vmlinuz"
 cp -f "$INITRD"  "$STAGE/live/initrd.img"
 mksquashfs "$CHROOT" "$STAGE/live/filesystem.squashfs" -comp zstd -Xcompression-level 15 -e boot
 
-echo "[7/7] Packing hybrid UEFI + BIOS bootable ISO with Hikmah GRUB2 Dark Theme..."
+echo "[7/7] Packing hybrid UEFI + BIOS ISO with Graphical Hikmah GRUB2 Dark Theme..."
+cp -a /usr/lib/grub/i386-pc    "$STAGE/boot/grub/"
+cp -a /usr/lib/grub/x86_64-efi "$STAGE/boot/grub/"
+
 if [ -d "$CHROOT/boot/grub/themes/hikmah-grub" ]; then
-    mkdir -p "$STAGE/boot/grub/themes"
     cp -a "$CHROOT/boot/grub/themes/hikmah-grub" "$STAGE/boot/grub/themes/"
+elif [ -d "$V2_DIR/overlay/boot/grub/themes/hikmah-grub" ]; then
+    cp -a "$V2_DIR/overlay/boot/grub/themes/hikmah-grub" "$STAGE/boot/grub/themes/"
 fi
-[ -f /usr/share/grub/unicode.pf2 ] && cp -f /usr/share/grub/unicode.pf2 "$STAGE/boot/grub/unicode.pf2"
+
+FONT_SRC=$(ls -1 /usr/share/grub/unicode.pf2 /boot/grub/fonts/unicode.pf2 "$CHROOT/usr/share/grub/unicode.pf2" 2>/dev/null | head -n 1 || true)
+if [ -n "$FONT_SRC" ]; then
+    cp -f "$FONT_SRC" "$STAGE/boot/grub/fonts/unicode.pf2"
+else
+    TTF=$(find /usr/share/fonts -name "DejaVuSans.ttf" 2>/dev/null | head -n 1 || true)
+    [ -n "$TTF" ] && grub-mkfont -s 16 -o "$STAGE/boot/grub/fonts/unicode.pf2" "$TTF"
+fi
+TTF_R=$(find /usr/share/fonts -name "DejaVuSans.ttf" 2>/dev/null | head -n 1 || true)
+if [ -n "$TTF_R" ] && [ -d "$STAGE/boot/grub/themes/hikmah-grub" ]; then
+    grub-mkfont -s 18 -o "$STAGE/boot/grub/themes/hikmah-grub/hikmah-18.pf2" "$TTF_R" 2>/dev/null || true
+fi
 
 cat << 'GRUB_ISO' > "$STAGE/boot/grub/grub.cfg"
+insmod part_gpt
+insmod part_msdos
+insmod iso9660
 insmod all_video
 insmod gfxterm
 insmod gfxmenu
 insmod png
 insmod font
 
-if loadfont /boot/grub/unicode.pf2; then
-    set gfxmode=1920x1080,1366x768,1024x768,auto
-    set gfxpayload=keep
+set gfxmode=1024x768x32,1280x720x32,1920x1080x32,auto
+set gfxpayload=keep
+
+if loadfont ($root)/boot/grub/fonts/unicode.pf2; then
     terminal_output gfxterm
 fi
-
-if [ -f /boot/grub/themes/hikmah-grub/theme.txt ]; then
-    set theme=/boot/grub/themes/hikmah-grub/theme.txt
+if [ -f ($root)/boot/grub/themes/hikmah-grub/hikmah-18.pf2 ]; then
+    loadfont ($root)/boot/grub/themes/hikmah-grub/hikmah-18.pf2
+fi
+if [ -f ($root)/boot/grub/themes/hikmah-grub/theme.txt ]; then
+    set theme=($root)/boot/grub/themes/hikmah-grub/theme.txt
 fi
 
 set default="0"
 set timeout=5
 
 menuentry "Try or Install Hikmah OS 2.0 (Zahida)" {
-    linux /live/vmlinuz boot=live components quiet splash loglevel=0 rd.systemd.show_status=false
+    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup quiet splash loglevel=0 rd.systemd.show_status=false
     initrd /live/initrd.img
 }
 menuentry "Hikmah OS 2.0 (Safe Graphics Mode)" {
-    linux /live/vmlinuz boot=live components nomodeset
+    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup nomodeset
     initrd /live/initrd.img
 }
 GRUB_ISO
 
 cat << 'GRUB_EMB' > "$WORK/grub-early.cfg"
-insmod iso9660
-insmod part_msdos
-insmod part_gpt
-insmod fat
-insmod search_label
-insmod configfile
 search --no-floppy --set=root --label HIKMAH_OS_2
 set prefix=($root)/boot/grub
 configfile ($root)/boot/grub/grub.cfg
 GRUB_EMB
-
-GRUB_MODS="linux normal iso9660 biosdisk memdisk search search_label configfile all_video gfxterm gfxmenu png font part_msdos part_gpt fat test echo sleep"
 
 grub-mkstandalone --format=x86_64-efi --output="$WORK/BOOTX64.EFI" \
     --locales="" --fonts="" "boot/grub/grub.cfg=$WORK/grub-early.cfg"
@@ -341,7 +386,8 @@ mcopy -i "$STAGE/boot/grub/efi.img" "$WORK/BOOTX64.EFI" ::/EFI/BOOT/BOOTX64.EFI
 cp -f "$WORK/BOOTX64.EFI" "$STAGE/EFI/BOOT/BOOTX64.EFI"
 
 grub-mkstandalone --format=i386-pc --output="$WORK/core.img" \
-    --install-modules="$GRUB_MODS" --modules="linux normal iso9660 biosdisk search search_label configfile" \
+    --install-modules="linux normal iso9660 biosdisk memdisk search search_label configfile all_video gfxterm gfxmenu png font part_msdos part_gpt fat test" \
+    --modules="linux normal iso9660 biosdisk search search_label configfile" \
     --locales="" --fonts="" "boot/grub/grub.cfg=$WORK/grub-early.cfg"
 cat /usr/lib/grub/i386-pc/cdboot.img "$WORK/core.img" > "$STAGE/boot/grub/bios.img"
 
@@ -357,7 +403,7 @@ sha256sum "$ISO_FILE" > "${ISO_FILE}.sha256"
 chown "$REAL_USER:$REAL_USER" "${ISO_FILE}.sha256"
 
 echo "=================================================================="
-echo "  HIKMAH OS 2.0 (ZAHIDA) ISO READY!"
+echo "  HIKMAH OS 2.0 (ZAHIDA) ISO v2 READY!"
 echo "  File : $ISO_FILE ($(du -h "$ISO_FILE" | awk '{print $1}'))"
 echo "  Test : qemu-system-x86_64 -enable-kvm -m 2048 -smp 2 -vga virtio -cdrom \"$ISO_FILE\""
 echo "=================================================================="
