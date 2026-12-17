@@ -122,7 +122,7 @@ apt-get install -y --no-install-recommends \
     systemd-sysv live-boot live-config live-config-systemd sudo locales tzdata \
     initramfs-tools zstd xz-utils firmware-linux-free firmware-iwlwifi firmware-realtek firmware-misc-nonfree \
     grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed efibootmgr os-prober \
-    xorg xserver-xorg-input-libinput x11-xserver-utils xdotool wmctrl dbus-x11 polkitd pkexec \
+    xorg xserver-xorg-video-all xserver-xorg-input-libinput libgl1-mesa-dri x11-xserver-utils xdotool wmctrl dbus-x11 polkitd pkexec \
     lightdm xfwm4 xfdesktop4 xfconf xfce4-settings xfce4-power-manager \
     thunar thunar-archive-plugin thunar-volman gvfs gvfs-backends gvfs-fuse \
     network-manager pipewire pipewire-audio wireplumber pulseaudio-utils \
@@ -152,7 +152,8 @@ if ls /tmp/hikmah-debs/*.deb >/dev/null 2>&1; then
 fi
 
 # Purge default lightdm-gtk-greeter + stray XFCE/Debian bloat (hikmah-greeter becomes the ONLY greeter!)
-apt-get purge -y lightdm-gtk-greeter desktop-base xfce4-panel xfce4-session xfce4-terminal \
+rm -f /usr/share/xgreeters/lightdm-gtk-greeter.desktop /usr/share/xgreeters/default.desktop
+apt-get purge -y desktop-base xfce4-panel xfce4-session xfce4-terminal \
     xfce4-appfinder mousepad parole ristretto xterm gnome-software network-manager-gnome 2>/dev/null || true
 apt-get autoremove -y >/dev/null 2>&1 || true
 
@@ -285,17 +286,35 @@ cat << "INST_D" > /home/hikmah/Desktop/install-hikmah.desktop
 Type=Application
 Name=Install Hikmah OS 2.0
 Comment=Install Hikmah OS 2.0 (Zahida) to Disk
-Exec=pkexec calamares
+Exec=sudo -E calamares
 Icon=/etc/calamares/branding/hikmah/logo.png
 Terminal=false
 Categories=System;
 INST_D
 chmod 755 /home/hikmah/Desktop/install-hikmah.desktop
+mkdir -p /home/hikmah/.config/autostart
+cat << "CAL_AUTO" > /home/hikmah/.config/autostart/calamares-live.desktop
+[Desktop Entry]
+Type=Application
+Name=Install Hikmah OS 2.0
+Exec=sh -c "sleep 2 && sudo -E calamares"
+Terminal=false
+X-GNOME-Autostart-enabled=true
+CAL_AUTO
 chown -R hikmah:hikmah /home/hikmah
 
+echo "/usr/sbin/lightdm" > /etc/X11/default-display-manager
+systemctl set-default graphical.target >/dev/null 2>&1 || true
+ln -sf /usr/lib/systemd/system/lightdm.service /etc/systemd/system/display-manager.service
 systemctl enable lightdm NetworkManager >/dev/null 2>&1 || true
+: > /etc/motd
 plymouth-set-default-theme -R hikmah-boot >/dev/null 2>&1 || update-initramfs -u -k all
 
+echo "=== HARD VERIFICATION (MUST ALL EXIST) ==="
+for req in lightdm Xorg xfwm4 xfdesktop thunar calamares hikmah-greeter hikmah-store hikmah-settings markaz; do
+    command -v "$req" >/dev/null 2>&1 || [ -x "/usr/sbin/$req" ] || { echo "[FATAL] Missing required binary: $req"; exit 1; }
+    echo "  [VERIFIED] $req"
+done
 echo "=== INSTALLED HIKMAH OS PACKAGES IN ISO ==="
 ls -1 /boot/vmlinuz-* /boot/initrd.img-*
 dpkg-query -W -f="  [OK] \${Package} (\${Version})\n" "hikmah-*" markaz thunar xfwm4 2>/dev/null || true
@@ -362,11 +381,11 @@ set default="0"
 set timeout=5
 
 menuentry "Try or Install Hikmah OS 2.0 (Zahida)" {
-    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup quiet splash loglevel=0 rd.systemd.show_status=false
+    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup,sysvinit,systemd quiet splash loglevel=0 rd.systemd.show_status=false
     initrd /live/initrd.img
 }
 menuentry "Hikmah OS 2.0 (Safe Graphics Mode)" {
-    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup nomodeset
+    linux /live/vmlinuz boot=live components username=hikmah hostname=hikmah-os live-config.nocomponents=lightdm,user-setup,sysvinit,systemd nomodeset
     initrd /live/initrd.img
 }
 GRUB_ISO
