@@ -8,7 +8,7 @@ static bool hikmah_is_hidden_app(const char *id, const char *name) {
     if (id && (strcasestr(id, "hikmah-startmenu") || strcasestr(id, "hikmah-start-menu") ||
                strcasestr(id, "hikmah-taskbar") || strcasestr(id, "hikmah-panel") ||
                strcasestr(id, "hikmah-controlcenter") || strcasecmp(id, "mpv.desktop") == 0 ||
-               strcasecmp(id, "mpv") == 0 || strcasestr(id, "xfce-workspaces"))) return true;
+               strcasecmp(id, "mpv") == 0 || strcasestr(id, "xfce-workspaces") || strcasestr(id, "xfce-settings-manager") || strcasestr(id, "xfce4-settings") || strcasestr(id, "xfce4-about") || strcasestr(id, "thunar-settings") || strcasestr(id, "thunar-volman-settings"))) return true;
     if (name && (strcasecmp(name, "Hikmah Start Menu") == 0 ||
                  strcasecmp(name, "mpv Media Player") == 0 ||
                  strcasecmp(name, "Workspaces") == 0)) return true;

@@ -765,42 +765,144 @@ static bool app_exists(HikmahShell *sh, const char *id) {
 
 static void clean_exec_codes(char *exec) {
     for (char *p = exec; *p; p++) {
-        if (p[0] == '%' && p[1] != '\0') { p[0] = ' '; p[1] = ' '; p++; }
+        if (p[0] == '%' && p[1] != '\0' && strchr("fFuUdDnNickvm", p[1]) != NULL) {
+            p[0] = ' ';
+            p[1] = ' ';
+            p++;
+        }
     }
     size_t len = strlen(exec);
     while (len > 0 && isspace((unsigned char)exec[len - 1])) exec[--len] = 0;
 }
 
-static void scan_desktop_dir(HikmahShell *sh, const char *dir_path) {
+#define MAX_SUPPRESSED_APPS 256
+static char g_suppressed_ids[MAX_SUPPRESSED_APPS][128];
+static int  g_suppressed_count = 0;
+
+static bool app_is_suppressed(const char *id) {
+    for (int i = 0; i < g_suppressed_count; i++) {
+        if (strcasecmp(g_suppressed_ids[i], id) == 0) return true;
+    }
+    return false;
+}
+
+static void add_suppressed_app(const char *id) {
+    if (!id || !id[0] || g_suppressed_count >= MAX_SUPPRESSED_APPS || app_is_suppressed(id)) return;
+    snprintf(g_suppressed_ids[g_suppressed_count++], 128, "%.127s", id);
+}
+
+static bool is_xfce_settings_app(const char *id, const char *exec_cmd) {
+    if (!id) return false;
+    if (strcasecmp(id, "hikmah-settings") == 0) return false;
+    if (strcasestr(id, "xfce-settings-manager") != NULL ||
+        strcasestr(id, "xfce4-settings") != NULL ||
+        strcasestr(id, "xfce-ui-settings") != NULL ||
+        strcasestr(id, "xfce-display-settings") != NULL ||
+        strcasestr(id, "xfce-keyboard-settings") != NULL ||
+        strcasestr(id, "xfce-mouse-settings") != NULL ||
+        strcasestr(id, "xfce4-accessibility-settings") != NULL ||
+        strcasestr(id, "xfce4-power-manager-settings") != NULL ||
+        strcasestr(id, "xfce-wm-settings") != NULL ||
+        strcasestr(id, "xfce-wmtweaks-settings") != NULL ||
+        strcasestr(id, "xfce-workspaces-settings") != NULL ||
+        strcasestr(id, "xfce-backdrop-settings") != NULL ||
+        strcasestr(id, "xfce4-mime-settings") != NULL ||
+        strcasestr(id, "xfce4-color-settings") != NULL ||
+        strcasestr(id, "xfce4-session-settings") != NULL ||
+        strcasestr(id, "xfce4-about") != NULL ||
+        strcasestr(id, "panel-preferences") != NULL ||
+        strcasecmp(id, "thunar-settings") == 0 ||
+        strcasecmp(id, "thunar-volman-settings") == 0) {
+        return true;
+    }
+    if (exec_cmd && (strcasestr(exec_cmd, "xfce4-settings-manager") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-appearance-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-display-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-keyboard-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-mouse-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-accessibility-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfce4-power-manager-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfwm4-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfwm4-tweaks-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfwm4-workspace-settings") != NULL ||
+                     strcasestr(exec_cmd, "xfdesktop-settings") != NULL)) {
+        return true;
+    }
+    return false;
+}
+
+static void register_flatpak_icon_paths(const char *home_dir) {
+    static bool paths_registered = false;
+    if (paths_registered) return;
+    GtkIconTheme *theme = gtk_icon_theme_get_default();
+    if (!theme) return;
+    paths_registered = true;
+
+    const char *sys_icons[] = {
+        "/var/lib/flatpak/exports/share/icons",
+        "/var/lib/flatpak/exports/share/pixmaps",
+        "/usr/local/share/icons",
+        "/usr/local/share/pixmaps",
+        NULL
+    };
+    for (int i = 0; sys_icons[i]; i++) {
+        if (access(sys_icons[i], R_OK) == 0)
+            gtk_icon_theme_append_search_path(theme, sys_icons[i]);
+    }
+    if (home_dir && home_dir[0]) {
+        char u1[768], u2[768], u3[768];
+        snprintf(u1, sizeof(u1), "%s/.local/share/flatpak/exports/share/icons", home_dir);
+        snprintf(u2, sizeof(u2), "%s/.local/share/flatpak/exports/share/pixmaps", home_dir);
+        snprintf(u3, sizeof(u3), "%s/.local/share/icons", home_dir);
+        if (access(u1, R_OK) == 0) gtk_icon_theme_append_search_path(theme, u1);
+        if (access(u2, R_OK) == 0) gtk_icon_theme_append_search_path(theme, u2);
+        if (access(u3, R_OK) == 0) gtk_icon_theme_append_search_path(theme, u3);
+    }
+}
+
+static void scan_desktop_dir_rec(HikmahShell *sh, const char *dir_path, int depth) {
+    if (depth > 5 || !dir_path || !dir_path[0] || sh->app_count >= MAX_APPS) return;
     DIR *d = opendir(dir_path);
     if (!d) return;
     struct dirent *de;
     while ((de = readdir(d)) != NULL && sh->app_count < MAX_APPS) {
+        if (de->d_name[0] == '.') continue;
+
+        char fpath[1024];
+        snprintf(fpath, sizeof(fpath), "%s/%s", dir_path, de->d_name);
+
+        struct stat st;
+        if (stat(fpath, &st) != 0) continue;
+
+        if (S_ISDIR(st.st_mode)) {
+            scan_desktop_dir_rec(sh, fpath, depth + 1);
+            continue;
+        }
+        if (!S_ISREG(st.st_mode)) continue;
+
         size_t nlen = strlen(de->d_name);
         if (nlen < 9 || strcmp(de->d_name + nlen - 8, ".desktop") != 0) continue;
         if (strcasestr(de->d_name, "bulk-rename") != NULL) continue;
 
-        char fpath[512];
-        snprintf(fpath, sizeof(fpath), "%s/%s", dir_path, de->d_name);
         FILE *f = fopen(fpath, "r");
         if (!f) continue;
 
         AppEntry a;
         memset(&a, 0, sizeof(a));
         snprintf(a.id, sizeof(a.id), "%.*s", (int)(nlen - 8), de->d_name);
-        snprintf(a.desktop_path, sizeof(a.desktop_path), "%.511s", fpath);
+        snprintf(a.desktop_path, sizeof(a.desktop_path), "%.1023s", fpath);
         snprintf(a.icon, sizeof(a.icon), "application-x-executable");
         bool in_entry = false, nodisplay = false, hidden = false;
         char type[32] = "";
 
-        char line[512];
+        char line[1024];
         while (fgets(line, sizeof(line), f)) {
             line[strcspn(line, "\r\n")] = 0;
             if (line[0] == '[') { in_entry = (strcmp(line, "[Desktop Entry]") == 0); continue; }
             if (!in_entry) continue;
             if (strncmp(line, "Type=", 5) == 0) snprintf(type, sizeof(type), "%.31s", line + 5);
             else if (strncmp(line, "Name=", 5) == 0 && !a.name[0]) snprintf(a.name, sizeof(a.name), "%.127s", line + 5);
-            else if (strncmp(line, "Exec=", 5) == 0 && !a.exec[0]) snprintf(a.exec, sizeof(a.exec), "%.511s", line + 5);
+            else if (strncmp(line, "Exec=", 5) == 0 && !a.exec[0]) snprintf(a.exec, sizeof(a.exec), "%.1023s", line + 5);
             else if (strncmp(line, "Icon=", 5) == 0) snprintf(a.icon, sizeof(a.icon), "%.127s", line + 5);
             else if (strncmp(line, "StartupWMClass=", 15) == 0) snprintf(a.wm_class, sizeof(a.wm_class), "%.127s", line + 15);
             else if (strncmp(line, "Categories=", 11) == 0) snprintf(a.category, sizeof(a.category), "%.127s", line + 11);
@@ -809,18 +911,17 @@ static void scan_desktop_dir(HikmahShell *sh, const char *dir_path) {
         }
         fclose(f);
 
+        if (nodisplay || hidden) {
+            add_suppressed_app(a.id);
+            continue;
+        }
         if (strcasestr(a.exec, "--bulk-rename") != NULL) continue;
 
-        if (!nodisplay && !hidden && strcmp(type, "Application") == 0 &&
-            a.name[0] && a.exec[0] && !app_exists(sh, a.id)) {
+        if (strcmp(type, "Application") == 0 &&
+            a.name[0] && a.exec[0] &&
+            !app_is_suppressed(a.id) && !app_exists(sh, a.id)) {
             clean_exec_codes(a.exec);
-            a.is_settings = (strcasecmp(a.id, "hikmah-settings") != 0) && (
-                             strstr(a.category, "Settings") != NULL ||
-                             strstr(a.category, "DesktopSettings") != NULL ||
-                             strstr(a.id, "xfce") != NULL ||
-                             strstr(a.id, "xfwm4") != NULL ||
-                             strstr(a.id, "xfdesktop") != NULL ||
-                             strcasecmp(a.id, "thunar-settings") == 0);
+            a.is_settings = is_xfce_settings_app(a.id, a.exec);
             sh->apps[sh->app_count++] = a;
         }
     }
@@ -829,12 +930,24 @@ static void scan_desktop_dir(HikmahShell *sh, const char *dir_path) {
 
 void hikmah_load_applications(HikmahShell *sh) {
     sh->app_count = 0;
-    scan_desktop_dir(sh, "/usr/share/applications");
-    char local_dir[640];
-    snprintf(local_dir, sizeof(local_dir), "%s/.local/share/applications", sh->home_dir);
-    scan_desktop_dir(sh, local_dir);
+    g_suppressed_count = 0;
+    register_flatpak_icon_paths(sh->home_dir);
+
+    char user_local[768], user_flatpak[768];
+    snprintf(user_local,   sizeof(user_local),   "%s/.local/share/applications", sh->home_dir);
+    snprintf(user_flatpak, sizeof(user_flatpak), "%s/.local/share/flatpak/exports/share/applications", sh->home_dir);
+
+    /* Priority order: user overrides & Wine -> Flatpak (user & system) -> /usr/local overrides -> system */
+    scan_desktop_dir_rec(sh, user_local, 0);
+    scan_desktop_dir_rec(sh, user_flatpak, 0);
+    scan_desktop_dir_rec(sh, "/var/lib/flatpak/exports/share/applications", 0);
+    scan_desktop_dir_rec(sh, "/usr/local/share/applications", 0);
+    scan_desktop_dir_rec(sh, "/usr/share/applications", 0);
+    scan_desktop_dir_rec(sh, "/var/lib/snapd/desktop/applications", 0);
+
     qsort(sh->apps, (size_t)sh->app_count, sizeof(AppEntry), cmp_apps);
 }
+
 
 const AppEntry *hikmah_find_app_by_id(HikmahShell *sh, const char *id) {
     if (!id || !id[0]) return NULL;

@@ -30,7 +30,7 @@
 
 #define START_ICON_PATH  "/usr/share/hikmah/icons/hikmah-start.png"
 #define MARKAZ_ICON_PNG  "/usr/share/hikmah/icons/markaz.png"
-#define MAX_APPS         160
+#define MAX_APPS         512
 #define MAX_PINS         48
 #define MAX_GROUPS       64
 #define MAX_GROUP_WINS   32
@@ -48,11 +48,11 @@ typedef enum {
 typedef struct {
     char id[128];
     char name[128];
-    char exec[512];
+    char exec[1024];
     char icon[128];
     char wm_class[128];
     char category[128];
-    char desktop_path[512];
+    char desktop_path[1024];
     bool is_settings;
 } AppEntry;
 
