@@ -1,0 +1,46 @@
+#!/bin/sh
+set -u
+
+[ -n "${HOME:-}" ] && [ -d "$HOME" ] || exit 0
+
+mkdir -p \
+    "$HOME/Desktop" \
+    "$HOME/Documents" \
+    "$HOME/Downloads" \
+    "$HOME/Music" \
+    "$HOME/Pictures/Screenshots" \
+    "$HOME/Pictures/Camera" \
+    "$HOME/Recordings" \
+    "$HOME/Videos" \
+    "$HOME/.config/gtk-3.0" 2>/dev/null || true
+
+if [ ! -f "$HOME/.config/user-dirs.dirs" ]; then
+    cat << 'EOF' > "$HOME/.config/user-dirs.dirs"
+XDG_DESKTOP_DIR="$HOME/Desktop"
+XDG_DOWNLOAD_DIR="$HOME/Downloads"
+XDG_DOCUMENTS_DIR="$HOME/Documents"
+XDG_MUSIC_DIR="$HOME/Music"
+XDG_PICTURES_DIR="$HOME/Pictures"
+XDG_VIDEOS_DIR="$HOME/Videos"
+XDG_TEMPLATES_DIR="$HOME"
+XDG_PUBLICSHARE_DIR="$HOME"
+EOF
+fi
+
+if [ ! -f "$HOME/.config/user-dirs.locale" ]; then
+    printf "en_US\n" > "$HOME/.config/user-dirs.locale"
+fi
+
+BM="$HOME/.config/gtk-3.0/bookmarks"
+if [ ! -s "$BM" ]; then
+    cat << EOF > "$BM"
+file://$HOME/Documents Documents
+file://$HOME/Downloads Downloads
+file://$HOME/Music Music
+file://$HOME/Pictures Pictures
+file://$HOME/Recordings Recordings
+file://$HOME/Videos Videos
+EOF
+fi
+
+exit 0

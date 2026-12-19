@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Hikmah User Folders Setup
+Exec=/usr/local/bin/hikmah-init-user-dirs
+OnlyShowIn=Hikmah;
+NoDisplay=true
+X-GNOME-Autostart-enabled=true
