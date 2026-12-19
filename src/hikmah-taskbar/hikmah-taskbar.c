@@ -791,41 +791,35 @@ static void add_suppressed_app(const char *id) {
     snprintf(g_suppressed_ids[g_suppressed_count++], 128, "%.127s", id);
 }
 
-static bool is_xfce_settings_app(const char *id, const char *exec_cmd) {
+static bool is_xfce_settings_app(const char *id, const char *category, const char *exec_cmd) {
     if (!id) return false;
+    /* Main Hikmah Settings app MUST remain visible in Start Menu */
     if (strcasecmp(id, "hikmah-settings") == 0) return false;
-    if (strcasestr(id, "xfce-settings-manager") != NULL ||
-        strcasestr(id, "xfce4-settings") != NULL ||
-        strcasestr(id, "xfce-ui-settings") != NULL ||
-        strcasestr(id, "xfce-display-settings") != NULL ||
-        strcasestr(id, "xfce-keyboard-settings") != NULL ||
-        strcasestr(id, "xfce-mouse-settings") != NULL ||
-        strcasestr(id, "xfce4-accessibility-settings") != NULL ||
-        strcasestr(id, "xfce4-power-manager-settings") != NULL ||
-        strcasestr(id, "xfce-wm-settings") != NULL ||
-        strcasestr(id, "xfce-wmtweaks-settings") != NULL ||
-        strcasestr(id, "xfce-workspaces-settings") != NULL ||
-        strcasestr(id, "xfce-backdrop-settings") != NULL ||
-        strcasestr(id, "xfce4-mime-settings") != NULL ||
-        strcasestr(id, "xfce4-color-settings") != NULL ||
-        strcasestr(id, "xfce4-session-settings") != NULL ||
-        strcasestr(id, "xfce4-about") != NULL ||
-        strcasestr(id, "panel-preferences") != NULL ||
-        strcasecmp(id, "thunar-settings") == 0 ||
-        strcasecmp(id, "thunar-volman-settings") == 0) {
+
+    /* ANY app in Settings / DesktopSettings / HardwareSettings category belongs inside Hikmah Settings, NOT Start Menu */
+    if (category && (
+        strcasestr(category, "Settings") != NULL ||
+        strcasestr(category, "DesktopSettings") != NULL ||
+        strcasestr(category, "HardwareSettings") != NULL ||
+        strcasestr(category, "X-XFCE-SettingsDialog") != NULL)) {
         return true;
     }
-    if (exec_cmd && (strcasestr(exec_cmd, "xfce4-settings-manager") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-appearance-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-display-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-keyboard-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-mouse-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-accessibility-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfce4-power-manager-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfwm4-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfwm4-tweaks-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfwm4-workspace-settings") != NULL ||
-                     strcasestr(exec_cmd, "xfdesktop-settings") != NULL)) {
+
+    /* Catch XFCE/Thunar/Volume/Settings utilities even if Category is omitted */
+    if (strcasestr(id, "xfce") != NULL ||
+        strcasestr(id, "xfwm4") != NULL ||
+        strcasestr(id, "xfdesktop") != NULL ||
+        strcasestr(id, "pavucontrol") != NULL ||
+        strcasecmp(id, "thunar-settings") == 0 ||
+        strcasecmp(id, "thunar-volman-settings") == 0 ||
+        strcasestr(id, "panel-preferences") != NULL) {
+        return true;
+    }
+
+    if (exec_cmd && (
+        strcasestr(exec_cmd, "xfce4-") != NULL ||
+        strcasestr(exec_cmd, "xfwm4-") != NULL ||
+        strcasestr(exec_cmd, "xfdesktop-settings") != NULL)) {
         return true;
     }
     return false;
@@ -921,7 +915,7 @@ static void scan_desktop_dir_rec(HikmahShell *sh, const char *dir_path, int dept
             a.name[0] && a.exec[0] &&
             !app_is_suppressed(a.id) && !app_exists(sh, a.id)) {
             clean_exec_codes(a.exec);
-            a.is_settings = is_xfce_settings_app(a.id, a.exec);
+            a.is_settings = is_xfce_settings_app(a.id, a.category, a.exec);
             sh->apps[sh->app_count++] = a;
         }
     }
